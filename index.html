@@ -6,11 +6,6 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="theme-color" content="#2c3e50">
-    <meta name="apple-mobile-web-app-title" content="競賽計時">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="manifest" href="manifest.webmanifest">
-    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-    <link rel="icon" type="image/png" href="icons/icon-192.png">
     <title>116年度二次變電自動化類技能競賽 - 賽事控制台(CSV分配版)</title>
     <style>
         :root {
@@ -222,13 +217,32 @@
         @media (max-width: 560px) {
             .card { width: 100%; }
         }
+
+        /* ---------- V11 手機版：一隊一列 ---------- */
+        @media (max-width: 900px) {
+            .filter-bar { position: sticky; top: var(--panel-h, 0px); z-index: 99; background: #2c3e50; }
+            #stat-text { font-size: 1rem !important; }
+            .timer-grid { flex-direction: column; flex-wrap: nowrap; gap: 6px; }
+            .timer-grid .card { width: 100%; box-sizing: border-box; display: grid; grid-template-columns: 1fr 104px; grid-template-areas: "name act" "board act" "time act"; align-items: center; column-gap: 8px; padding: 6px 8px; border-left-width: 7px; transform: none; }
+            .card > div:not(.time-display) { margin: 0 !important; }
+            .card > div:first-of-type { grid-area: name; }
+            .card > div:nth-of-type(2) { grid-area: board; }
+            .card .board-input { width: 64px !important; height: 34px !important; }
+            .card .time-display { grid-area: time; font-size: 1.4rem !important; margin: 2px 0 0; text-align: left; }
+            .card .btn-finish { grid-area: act; height: 60px; font-size: 1.05rem; }
+            /* 只看單一考場時，未完賽者的時間與大時鐘相同，不重複顯示 */
+            .timer-grid.one-room .card:not(.is-finished) .time-display { display: none; }
+            .timer-grid.one-room .card:not(.is-finished) { grid-template-areas: "name act" "board act"; }
+            /* 已完賽 / 缺考：成績放右側 */
+            .timer-grid .card.is-finished { grid-template-columns: 1fr auto; grid-template-areas: "name time" "board time"; }
+            .card.is-finished > span { position: static !important; grid-area: board; justify-self: end; }
+        }
     </style>
 </head>
 <body id="main-body">
 
     <div class="event-header">
         🏆 116年度二次變電自動化類技能競賽
-        <div id="pwa-badge" style="font-size:0.75rem; font-weight:normal;"></div>
     </div>
 
     <div class="master-panel">
@@ -284,12 +298,15 @@
 
     <div class="timer-grid" id="grid"></div>
 
+    <button id="stop-alarm" class="btn" onclick="stopEndLoop()" style="display:none; position:fixed; left:12px; right:12px; bottom:calc(12px + env(safe-area-inset-bottom)); height:72px; font-size:1.5rem; background:var(--danger); z-index:4000; box-shadow:0 6px 20px rgba(0,0,0,.6);">🔕 停止鈴聲</button>
+
     <div class="modal-overlay" id="audio-modal">
         <div class="modal-content" style="max-width:500px;">
             <h3>📢 鈴聲管理</h3><hr>
-            <p style="font-size:0.85rem; color:#666;">未選擇檔案時，會使用內建提示音（預警 1 聲、結束 3 聲）。</p>
+            <p style="font-size:0.85rem; color:#666;">未選擇檔案時，會使用內建提示音（預警：兩次上揚鈴音；結束：號角式和弦）。</p>
             <p>1. 預警鈴聲：<input accept="audio/*" onchange="loadAudio(this, 'warn')" type="file"> <button class="btn" onclick="playSound('warn')" style="color:#333; padding:2px 8px;">▶️ 測試</button></p>
-            <p>2. 結束鈴聲：<input accept="audio/*" onchange="loadAudio(this, 'end')" type="file"> <button class="btn" onclick="playSound('end')" style="color:#333; padding:2px 8px;">▶️ 測試</button></p>
+            <p>2. 結束鈴聲：<input accept="audio/*" onchange="loadAudio(this, 'end')" type="file"> <button class="btn" onclick="playSound('end', true)" style="color:#333; padding:2px 8px;">▶️ 測試</button></p>
+            <button class="btn" onclick="resetAudio()" style="width:100%; background:var(--primary);">🔁 恢復內建提示音</button>
             <button class="btn" onclick="closeModal('audio-modal')" style="width:100%; background:var(--gray); margin-top:15px;">關閉</button>
         </div>
     </div>
@@ -355,6 +372,23 @@
         let customAudio = { warn: '', end: '' };
         let audioCtx = null;
 
+        /* ---------- 防系統時間跳動：以單調時鐘 performance.now() 核對 Date.now() ---------- */
+        let clockOffset = 0, lastWall = Date.now(), lastPerf = performance.now(), wasHidden = document.hidden;
+        function syncClock() {
+            const w = Date.now(), p = performance.now();
+            const jump = (w - lastWall) - (p - lastPerf);
+            lastWall = w; lastPerf = p;
+            // 背景 / 鎖屏期間單調時鐘可能停走，此時「往後跳」視為正常經過的時間
+            if (Math.abs(jump) > 1500 && (jump < 0 || !wasHidden)) {
+                clockOffset += jump;
+                if (anyRunning()) {
+                    save();
+                    uiAlert(`偵測到系統時間被調整 ${(jump / 1000).toFixed(1)} 秒，計時已自動扣除此差值。`);
+                }
+            }
+        }
+        function clock() { syncClock(); return Date.now() - clockOffset; }
+
         /* ---------- 工具函式 ---------- */
         const pad = n => String(n).padStart(2, '0');
 
@@ -368,7 +402,7 @@
             return `${formatTime(sec)}.${tenth}`;
         }
         function nowStr(ts) {
-            const d = ts ? new Date(ts) : new Date();
+            const d = ts ? new Date(ts + clockOffset) : new Date();
             return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
         }
         function stampStr() {
@@ -394,7 +428,7 @@
         function roomRemaining(g) {
             const r = rooms[g];
             if (!r.running && !r.done) return getTotalSet();
-            const end = r.done ? r.stopTs : (r.paused ? r.pausedAt : Date.now());
+            const end = r.done ? r.stopTs : (r.paused ? r.pausedAt : clock());
             return r.total - (end - r.startTs) / 1000;
         }
         function unitRemaining(s) {
@@ -408,7 +442,7 @@
         function save() {
             try {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify({
-                    units, groupStates, rooms, warnPoints, hasExported,
+                    units, groupStates, rooms, warnPoints, hasExported, clockOffset,
                     cfg: { h: document.getElementById('global-h').value, m: document.getElementById('global-m').value, s: document.getElementById('global-s').value }
                 }));
             } catch (e) { /* 瀏覽器禁用儲存時忽略 */ }
@@ -423,6 +457,7 @@
                         rooms = d.rooms;
                         warnPoints = d.warnPoints || [];
                         hasExported = !!d.hasExported;
+                        clockOffset = d.clockOffset || 0;
                         Object.values(groupStates).forEach(s => { s.absent = !!s.absent; });
                         if (d.cfg) {
                             document.getElementById('global-h').value = d.cfg.h;
@@ -476,6 +511,7 @@
         function refreshGrid() {
             const grid = document.getElementById('grid');
             grid.innerHTML = '';
+            grid.classList.toggle('one-room', currentFilter !== 'all');
             let gT = 0, gF = 0, gAbs = 0;
             const m = boardCounts();
 
@@ -559,11 +595,11 @@
             hint.style.color = color;
 
             const btn = document.getElementById('master-start-btn');
-            if (currentFilter === 'all') { btn.disabled = false; btn.innerText = '🚀 啟動目前考場'; }
+            if (currentFilter === 'all') { btn.disabled = true; btn.innerText = '請先選考場'; }
             else {
                 const r = rooms[currentFilter];
                 btn.disabled = r.running || r.done;
-                btn.innerText = r.done ? `✅ ${currentFilter} 考場已結束` : (r.running ? `⏳ ${currentFilter} 考場進行中` : `🚀 啟動 ${currentFilter} 考場`);
+                btn.innerText = r.done ? `✅ ${currentFilter} 考場已結束` : (r.running ? `⏳ ${currentFilter} 場進行中` : `🚀 啟動 ${currentFilter} 場`);
             }
         }
 
@@ -584,7 +620,10 @@
                     if (s.group === g && !s.finished) refreshTimeUI(id, roomRemaining(g));
                 });
             });
-            if (playEnd) playSound('end'); else if (playWarn) playSound('warn');
+            // 背景中且鈴聲已預先排程時，不重複播放
+            if (!(bgAlarms.length && audioCtx && audioCtx.state === 'running')) {
+                if (playEnd) playSound('end'); else if (playWarn) playSound('warn');
+            }
             updateMaster();
         }
 
@@ -643,7 +682,7 @@
                 if (c2.error) return uiAlert(c2.error);
                 const r = rooms[g], stamp = nowStr();
                 r.running = true; r.done = false;
-                r.startTs = Date.now(); r.total = c2.total; r.lastSec = c2.total;
+                r.startTs = clock(); r.total = c2.total; r.lastSec = c2.total;
                 c2.groupUnits.forEach(s => { s.startStr = stamp; });
                 try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) {}
                 save();
@@ -687,7 +726,7 @@
             const r = rooms[g];
             if (!r.running || r.paused) return;
             r.paused = true;
-            r.pausedAt = Date.now();
+            r.pausedAt = clock();
             r.pauses = r.pauses || [];
             r.pauses.push({ start: nowStr(), end: "", ms: 0 });
             save();
@@ -700,7 +739,7 @@
             if (!r.running || !r.paused) return;
             uiConfirm(`繼續 ${g} 考場計時？`, () => {
                 if (!r.paused) return;
-                const now = Date.now(), ms = now - r.pausedAt;
+                const now = clock(), ms = now - r.pausedAt;
                 r.startTs += ms; // 把暫停期間從經過時間中扣掉
                 r.paused = false;
                 r.pausedAt = 0;
@@ -722,7 +761,7 @@
         function finish(id) {
             const s = groupStates[id], r = rooms[s.group];
             if (!r.running || r.paused || s.finished) return;
-            const now = Date.now(); // 以「按下完賽鈕的瞬間」為準，不含確認期間的時間
+            const now = clock(); // 以「按下完賽鈕的瞬間」為準，不含確認期間的時間
             uiConfirm(`確認 ${s.unit} 完賽？`, () => {
                 if (r.paused) return uiAlert(`${s.group} 考場目前暫停中，請先繼續計時再完賽。`);
                 if (!r.running || s.finished) return; // 確認期間狀態可能已改變
@@ -982,6 +1021,7 @@
                 const reader = new FileReader();
                 reader.onload = (e) => {
                     customAudio[type] = e.target.result;
+                    prepareBuffer(type);
                     let saved = true;
                     try { localStorage.setItem(AUDIO_KEY, JSON.stringify(customAudio)); } catch (err) { saved = false; }
                     uiAlert("音效更新成功！" + (saved ? "" : "\n（檔案過大，無法保存於瀏覽器，重新整理後需重新選取）"));
@@ -991,27 +1031,142 @@
         }
 
         // 沒有自訂音檔時，使用內建提示音
+        /* 內建音：明亮上揚的大調和弦（基音 + 泛音，手機喇叭較聽得清楚） */
+        function chime(ctx, type, at) {
+            const G5 = 783.99, C6 = 1046.5, E6 = 1318.51, G6 = 1567.98;
+            const fanfare = o => [[[C6], o, 0.16], [[E6], o + 0.16, 0.16], [[G6], o + 0.32, 0.16], [[C6, E6, G6], o + 0.52, 0.9]];
+            const notes = type === 'end'
+                ? [...fanfare(0), ...fanfare(1.6), [[C6, E6, G6], 3.2, 1.6]]
+                : [[[G5], 0, 0.18], [[C6], 0.2, 0.4], [[G5], 0.75, 0.18], [[C6], 0.95, 0.5]];
+            const nodes = [];
+            notes.forEach(([freqs, offset, dur]) => freqs.forEach(f => {
+                [[1, 0.6], [2, 0.25], [3, 0.12]].forEach(([mult, amp]) => {
+                    const o = ctx.createOscillator(), g = ctx.createGain(), t = at + offset;
+                    const peak = amp / freqs.length;
+                    o.type = 'sine'; o.frequency.value = f * mult;
+                    g.gain.setValueAtTime(0, t);
+                    g.gain.linearRampToValueAtTime(peak, t + 0.01);
+                    g.gain.linearRampToValueAtTime(peak * 0.7, t + dur * 0.8);
+                    g.gain.linearRampToValueAtTime(0, t + dur);
+                    o.connect(g); g.connect(ctx.destination);
+                    o.start(t); o.stop(t + dur);
+                    nodes.push(o);
+                });
+            }));
+            return nodes;
+        }
+
+        function resetAudio() {
+            customAudio = { warn: '', end: '' };
+            try { localStorage.removeItem(AUDIO_KEY); } catch (e) {}
+            delete audioBuffers.warn; delete audioBuffers.end;
+            document.querySelectorAll('#audio-modal input[type=file]').forEach(i => i.value = '');
+            uiAlert('已恢復使用內建提示音。');
+        }
+
         function beep(type) {
             try {
                 audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
                 audioCtx.resume();
-                const seq = type === 'end' ? [[880, 0.6], [880, 0.6], [880, 1.0]] : [[660, 0.4]];
-                let t = audioCtx.currentTime;
-                seq.forEach(([f, d]) => {
-                    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-                    o.type = 'square'; o.frequency.value = f; g.gain.value = 0.15;
-                    o.connect(g); g.connect(audioCtx.destination);
-                    o.start(t); o.stop(t + d);
-                    t += d + 0.15;
-                });
+                chime(audioCtx, type, audioCtx.currentTime);
             } catch (e) { console.warn("內建提示音無法播放", e); }
         }
 
-        function playSound(type) {
+        /* 結束鈴聲：重複播放直到按「停止鈴聲」 */
+        let endLoop = null;
+        function startEndLoop() {
+            stopEndLoop();
+            const loop = endLoop = { nodes: [], timer: null, audio: null };
+            const useBuiltIn = () => {
+                const once = () => {
+                    try {
+                        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+                        audioCtx.resume();
+                        loop.nodes = chime(audioCtx, 'end', audioCtx.currentTime);
+                    } catch (e) { console.warn('內建提示音無法播放', e); }
+                };
+                once();
+                loop.timer = setInterval(once, 5400);
+            };
+            if (customAudio.end) {
+                loop.audio = new Audio(customAudio.end);
+                loop.audio.loop = true;
+                loop.audio.play().catch(() => { if (endLoop === loop) useBuiltIn(); });
+            } else useBuiltIn();
+            document.getElementById('stop-alarm').style.display = 'block';
+            document.body.style.paddingBottom = '100px';
+        }
+        function stopEndLoop() {
+            if (!endLoop) return;
+            clearInterval(endLoop.timer);
+            if (endLoop.audio) endLoop.audio.pause();
+            endLoop.nodes.forEach(n => { try { n.stop(); n.disconnect(); } catch (e) {} });
+            endLoop = null;
+            document.getElementById('stop-alarm').style.display = 'none';
+            document.body.style.paddingBottom = '';
+        }
+
+        function playSound(type, once) {
+            if (type === 'end' && !once) return startEndLoop();
             if (!customAudio[type]) return beep(type);
             const audio = new Audio(customAudio[type]);
             audio.play().catch(() => { console.warn("音效播放被阻擋"); beep(type); });
         }
+
+        /* ---------- 背景鈴聲：切到背景時交給音訊時鐘預先排程，不受計時器節流影響 ---------- */
+        let bgAlarms = [];
+        const audioBuffers = {};
+        async function prepareBuffer(type) {
+            delete audioBuffers[type];
+            if (!customAudio[type] || !audioCtx) return;
+            try {
+                const bytes = Uint8Array.from(atob(customAudio[type].split(',')[1]), c => c.charCodeAt(0));
+                audioBuffers[type] = await audioCtx.decodeAudioData(bytes.buffer);
+            } catch (e) { console.warn('鈴聲解碼失敗，背景時改用內建提示音', e); }
+        }
+        function scheduleSound(type, delay) {
+            const at = audioCtx.currentTime + delay, nodes = [];
+            const add = (node, t) => { node.connect(audioCtx.destination); node.start(t); nodes.push(node); };
+            if (audioBuffers[type]) {
+                const src = audioCtx.createBufferSource();
+                src.buffer = audioBuffers[type];
+                add(src, at);
+            } else {
+                nodes.push(...chime(audioCtx, type, at));
+            }
+            bgAlarms.push({ type, at, due: clock() + delay * 1000, nodes });
+        }
+        function scheduleBackgroundAlarms() {
+            if (!audioCtx || audioCtx.state !== 'running' || bgAlarms.length) return;
+            ROOMS.forEach(g => {
+                const r = rooms[g];
+                if (!r.running || r.paused) return;
+                const rem = roomRemaining(g);
+                warnPoints.forEach(w => { if (rem > w) scheduleSound('warn', rem - w); });
+                if (rem > 0) scheduleSound('end', rem);
+            });
+        }
+        function returnFromBackground() {
+            const now = clock();
+            const missed = bgAlarms.filter(a => now >= a.due && audioCtx.currentTime < a.at);
+            bgAlarms.forEach(a => a.nodes.forEach(n => { try { n.stop(); n.disconnect(); } catch (e) {} }));
+            const scheduled = bgAlarms.length > 0;
+            const endDue = bgAlarms.some(a => a.type === 'end' && now >= a.due);
+            bgAlarms = [];
+            if (!scheduled) return; // 未排程時由 mainLoop 補響
+            ROOMS.forEach(g => { if (rooms[g].running) rooms[g].lastSec = Math.ceil(roomRemaining(g)); });
+            if (endDue) { audioCtx.resume(); startEndLoop(); }
+            else if (missed.length) {
+                const type = missed.some(a => a.type === 'end') ? 'end' : 'warn';
+                audioCtx.resume();
+                playSound(type);
+                uiAlert(`⚠️ 畫面在背景期間，${type === 'end' ? '結束' : '預警'}鈴聲未能準時播放。`);
+            }
+        }
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) { syncClock(); wasHidden = true; scheduleBackgroundAlarms(); }
+            else { syncClock(); wasHidden = false; returnFromBackground(); }
+        });
 
         /* ---------- 手機相關：設定列收合、音效解鎖、螢幕恆亮 ---------- */
         function toggleConfig() {
@@ -1031,6 +1186,7 @@
                     src.connect(audioCtx.destination);
                     src.start(0);
                     audioUnlocked = true;
+                    prepareBuffer('warn'); prepareBuffer('end');
                 }
             } catch (e) {}
         }
@@ -1056,19 +1212,12 @@
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') updateWakeLock(); });
 
         init();
-    </script>
 
-    <script>
-        // PWA：註冊離線快取（只在 https 或 localhost 下啟用；用本機檔案開啟時會自動略過）
-        if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register('./sw.js').catch(() => {});
-                navigator.serviceWorker.ready.then(() => {
-                    const b = document.getElementById('pwa-badge');
-                    if (b) b.innerText = '📶 已可離線使用';
-                }).catch(() => {});
-            });
-        }
+        // 讓考場切換列固定在控制面板正下方
+        const panel = document.querySelector('.master-panel');
+        const setPanelH = () => document.documentElement.style.setProperty('--panel-h', panel.offsetHeight + 'px');
+        setPanelH();
+        if ('ResizeObserver' in window) new ResizeObserver(setPanelH).observe(panel);
     </script>
 </body>
 </html>
