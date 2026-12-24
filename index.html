@@ -238,6 +238,16 @@
             .card.is-finished > span { position: static !important; grid-area: board; justify-self: end; }
         }
     </style>
+<style>
+        /* 手機版：時、分、秒固定同一排 */
+        @media (max-width: 900px) {
+            .config-row:has(.num-input) { display:grid; grid-template-columns:repeat(3, minmax(0,1fr) auto); gap:8px 6px; align-items:center; width:100%; }
+            .config-row:has(.num-input) > b { grid-column:1 / -1; }
+            .config-row:has(.num-input) > .num-input { width:100%; min-width:0; box-sizing:border-box; margin:0; }
+            .config-row:has(.num-input) > .btn { grid-column:span 2; margin:0; padding-left:4px; padding-right:4px; }
+            .config-row:has(.num-input) > .btn:only-of-type { grid-column:1 / -1; }
+        }
+    </style>
 </head>
 <body id="main-body">
 
