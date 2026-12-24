@@ -313,6 +313,8 @@ body{background:repeating-linear-gradient(45deg,#101014 0 4px,#15151b 4px 8px)!i
                 <button class="btn" onclick="applyGlobalTime()" style="background:var(--primary)">套用</button>
                 <button class="btn" onclick="openModal('group-modal')" style="background:var(--success)">⚙️ 分群分配</button>
                 <button class="btn" onclick="openModal('audio-modal')" style="background:var(--gray)">📢 鈴聲</button>
+                <button class="btn" onclick="endRoom()" style="background:var(--gray)">🏁 結束本場</button>
+                <button class="btn" onclick="cancelRoom()" style="background:var(--danger)">🔁 取消啟動</button>
             </div>
 
             <div class="config-row admin-only">
@@ -378,6 +380,7 @@ body{background:repeating-linear-gradient(45deg,#101014 0 4px,#15151b 4px 8px)!i
             <div style="overflow-x:auto;">
                 <table><thead><tr><th>名次</th><th>考場</th><th>單位</th><th>盤號</th><th>開始時間</th><th>結束時間</th><th>花費時間</th><th class="admin-only">操作</th></tr></thead><tbody id="history-body"></tbody></table>
             </div>
+            <div id="pending-list"></div>
             <div id="pause-log"></div>
             <button class="btn" onclick="closeModal('history-modal')" style="width:100%; margin-top:20px; background:var(--gray);">關閉</button>
         </div>
@@ -575,16 +578,27 @@ body{background:repeating-linear-gradient(45deg,#101014 0 4px,#15151b 4px 8px)!i
 
             const sortedIds = Object.keys(groupStates).sort((a, b) => {
                 const sA = groupStates[a], sB = groupStates[b];
-                if (!!sA.absent !== !!sB.absent) return sA.absent ? 1 : -1;
-                if (sA.absent && sB.absent) return 0;
-                if (sA.finished !== sB.finished) return sA.finished ? 1 : -1;
-                if (sA.finished && sB.finished) return sA.group === sB.group ? sA.rank - sB.rank : sA.group.localeCompare(sB.group);
+                // 考場進行中卡片位置固定，避免移位點錯；結束後才依成績排序
+                const key = x => x.absent ? 3 : rooms[x.group].running ? 0 : x.dnf ? 2 : x.finished ? 1 : 0;
+                if (key(sA) !== key(sB)) return key(sA) - key(sB);
+                if (key(sA) === 1) return sA.group === sB.group ? sA.rank - sB.rank : sA.group.localeCompare(sB.group);
                 return 0;
             });
 
             sortedIds.forEach(id => {
                 const s = groupStates[id];
                 if (currentFilter !== 'all' && s.group !== currentFilter) return;
+                if (s.dnf) {
+                    gT++;
+                    const dc = document.createElement('div');
+                    dc.className = 'card is-finished';
+                    dc.id = 'card-' + id;
+                    dc.innerHTML = `<div style="font-weight:bold; font-size:1.1rem;"><span class="status-dot"></span>${s.unit}</div>
+                        <div style="margin:8px 0; font-size:0.9rem; color:#888;">盤號 ${s.board} [${s.group}考場]</div>
+                        <div class="time-display" style="color:#999;">${s.dnf}</div>`;
+                    grid.appendChild(dc);
+                    return;
+                }
                 if (s.absent) {
                     gAbs++;
                     const ac = document.createElement('div');
@@ -816,27 +830,45 @@ body{background:repeating-linear-gradient(45deg,#101014 0 4px,#15151b 4px 8px)!i
                 .forEach((s, i) => { s.rank = i + 1; });
         }
 
+        // 按下即記時，不跳確認視窗；誤按可在 8 秒內按「復原」
         function finish(id) {
             const s = groupStates[id], r = rooms[s.group];
-            if (!r.running || r.paused || s.finished) return;
-            const now = clock(); // 以「按下完賽鈕的瞬間」為準，不含確認期間的時間
-            uiConfirm(`確認 ${s.unit} 完賽？`, () => {
-                if (r.paused) return uiAlert(`${s.group} 考場目前暫停中，請先繼續計時再完賽。`);
-                if (!r.running || s.finished) return; // 確認期間狀態可能已改變
-                s.finished = true;
-                s.finishedAt = now;
-                s.spentMs = now - r.startTs;
-                s.remaining = r.total - s.spentMs / 1000;
-                s.endStr = nowStr(now);
-                recomputeRanks(s.group);
-                hasExported = false;
+            if (!r.running || r.paused || s.finished || s.dnf) return;
+            const now = clock();
+            s.finished = true;
+            s.finishedAt = now;
+            s.spentMs = now - r.startTs;
+            s.remaining = r.total - s.spentMs / 1000;
+            s.endStr = nowStr(now);
+            recomputeRanks(s.group);
+            hasExported = false;
+            closeRoomIfDone(s.group);
+            save();
+            refreshGrid();
+            showUndoToast(id, now);
+        }
 
-                // 該考場全部完賽 → 停止該考場時鐘
-                const allDone = Object.values(groupStates).filter(x => x.group === s.group && !x.absent).every(x => x.finished);
-                if (allDone) { r.running = false; r.done = true; r.stopTs = now; }
-                save();
-                refreshGrid();
-            });
+        function showUndoToast(id, stamp) {
+            const s = groupStates[id];
+            let box = document.getElementById('toasts');
+            if (!box) {
+                box = document.createElement('div');
+                box.id = 'toasts'; // 放在畫面最上方，不擋住任何完賽鈕
+                box.style.cssText = 'position:fixed; left:8px; right:8px; top:calc(4px + env(safe-area-inset-top, 0px)); z-index:2500; max-width:480px; margin:0 auto;';
+                document.body.append(box);
+            }
+            const t = document.createElement('div');
+            t.style.cssText = 'display:flex; gap:10px; align-items:center; background:#fff; color:#111; border:3px solid #1e8e5a; border-radius:10px; padding:5px 8px; margin-bottom:4px; box-shadow:0 4px 14px rgba(0,0,0,.45);';
+            t.innerHTML = `<button class="btn" style="background:#c62828; color:#fff; padding:8px 16px;">復原</button><b>✅ ${s.unit} 完賽 ${formatSpent(s.spentMs)}</b>`;
+            t.querySelector('button').onclick = () => {
+                t.remove();
+                if (!s.finished || s.finishedAt !== stamp) return; // 紀錄已變更
+                s.finished = false; s.rank = 0; s.finishedAt = 0; s.spentMs = 0; s.endStr = ''; delete s.remaining;
+                closeRoomIfDone(s.group); recomputeRanks(s.group); save(); refreshGrid();
+            };
+            box.append(t);
+            while (box.children.length > 3) box.firstChild.remove();
+            setTimeout(() => t.remove(), 8000);
         }
 
         function undoFinish(id) {
@@ -844,7 +876,8 @@ body{background:repeating-linear-gradient(45deg,#101014 0 4px,#15151b 4px 8px)!i
             if (!s.finished) return;
             uiConfirm(`確定撤銷 ${s.unit} 的完賽紀錄？\n該單位將恢復計時（時間以考場時鐘為準）。`, () => {
                 if (!s.finished) return;
-                s.finished = false; s.rank = 0; s.finishedAt = 0; s.spentMs = 0; s.endStr = "";
+                s.lastRecord = { finishedAt: s.finishedAt, spentMs: s.spentMs, endStr: s.endStr, remaining: s.remaining };
+                s.finished = false; s.rank = 0; s.finishedAt = 0; s.spentMs = 0; s.endStr = ""; delete s.remaining;
                 if (r.done) { r.done = false; r.running = true; r.stopTs = 0; r.lastSec = Math.ceil(roomRemaining(s.group)); }
                 recomputeRanks(s.group);
                 hasExported = false;
@@ -944,8 +977,9 @@ body{background:repeating-linear-gradient(45deg,#101014 0 4px,#15151b 4px 8px)!i
                 const unmatched = [];
                 text.split(/\r?\n/).forEach((row, idx) => {
                     if (!row.trim()) return;
-                    const cols = row.split(/[,，\t;]/);
+                    const cols = row.match(/("(?:[^"]|"")*"|[^,，\t;]*)([,，\t;]|$)/g).map(c => c.replace(/[,，\t;]$/, '').trim().replace(/^"(.*)"$/, '$1').replace(/""/g, '"'));
                     if (cols.length < 2) return;
+                    if (/^(單位|單位名稱)$/.test(cols[0])) return; // 標題列
                     const key = normName(cols[0]);
                     const raw = String(cols[1]).trim().toUpperCase();
                     const isAbsent = /缺/.test(raw) || raw === 'X' || raw === 'ABSENT';
@@ -999,7 +1033,83 @@ body{background:repeating-linear-gradient(45deg,#101014 0 4px,#15151b 4px 8px)!i
             return logs;
         }
 
+        function closeRoomIfDone(g) {
+            const r = rooms[g];
+            const all = Object.values(groupStates).filter(x => x.group === g && !x.absent).every(x => x.finished || x.dnf);
+            if (all && r.running) {
+                const now = clock();
+                if (r.paused) {
+                    const ms = now - r.pausedAt, p = (r.pauses || [])[r.pauses.length - 1];
+                    r.startTs += ms; r.paused = false; r.pausedAt = 0;
+                    if (p) { p.end = nowStr(now); p.ms = ms; }
+                }
+                r.running = false; r.done = true; r.stopTs = now;
+            }
+            else if (!all && r.done) { r.done = false; r.running = true; r.stopTs = 0; r.lastSec = Math.ceil(roomRemaining(g)); }
+        }
+        function afterChange(g) {
+            closeRoomIfDone(g); recomputeRanks(g); hasExported = false; save(); refreshGrid(); openHistoryModal();
+        }
+        function setDnf(id, status) {
+            const s = groupStates[id];
+            const reopen = !status && rooms[s.group].done ? `\n⚠️ ${s.group} 考場已結束，取消後會恢復計時（含結束後經過的時間）。` : '';
+            uiConfirm(status ? `確定將 ${s.unit} 標記為「${status}」？` : `確定取消 ${s.unit} 的「${s.dnf}」標記？${reopen}`, () => {
+                if (s.finished) return;
+                s.dnf = status; afterChange(s.group);
+            });
+        }
+        function restoreRecord(id) {
+            const s = groupStates[id], old = s.lastRecord;
+            if (!old || s.finished) return;
+            uiConfirm(`恢復 ${s.unit} 的原完賽紀錄（花費 ${formatSpent(old.spentMs)}）？`, () => {
+                if (s.finished || !s.lastRecord) return;
+                Object.assign(s, old, { finished: true, dnf: '' });
+                delete s.lastRecord; afterChange(s.group);
+            });
+        }
+        function endRoom() {
+            const g = currentFilter;
+            if (g === 'all' || !rooms[g].running) return uiAlert('請先切換到進行中的 A 或 B 考場。');
+            uiConfirm(`結束 ${g} 考場？尚未完賽的單位將全部標記為「未完賽」。`, () => {
+                if (!rooms[g].running) return;
+                Object.values(groupStates).forEach(s => { if (s.group === g && !s.absent && !s.finished && !s.dnf) s.dnf = '未完賽'; });
+                stopEndLoopFor(g); closeRoomIfDone(g); hasExported = false; save(); refreshGrid();
+            });
+        }
+        function cancelRoom() {
+            const g = currentFilter;
+            if (g === 'all' || !(rooms[g].running || rooms[g].done)) return uiAlert('請先切換到已啟動的 A 或 B 考場。');
+            const n = Object.values(groupStates).filter(s => s.group === g && s.finished).length;
+            uiConfirm(`取消 ${g} 考場本次啟動？\n本場 ${n} 筆完賽成績與暫停紀錄會刪除，盤號保留，另一考場不受影響。`, () => {
+                Object.values(groupStates).forEach(s => {
+                    if (s.group !== g) return;
+                    s.finished = false; s.rank = 0; s.finishedAt = 0; s.spentMs = 0; s.endStr = ''; s.dnf = '';
+                    delete s.remaining; delete s.lastRecord;
+                });
+                rooms[g] = newRoom();
+                stopEndLoopFor(g); hasExported = false; save(); refreshGrid();
+            });
+        }
+        function stopEndLoopFor(g) {
+            const other = g === 'A' ? 'B' : 'A', r = rooms[other];
+            if (!((r.running || r.done) && roomRemaining(other) <= 0)) stopEndLoop();
+        }
+        function renderPending() {
+            const list = Object.keys(groupStates).filter(id => {
+                const s = groupStates[id], r = rooms[s.group];
+                return !s.absent && !s.finished && (r.running || r.done);
+            });
+            const btn = (call, label) => `<button class="btn" onclick="${call}" style="background:var(--gray); padding:4px 10px; margin:2px; font-size:0.8rem;">${label}</button>`;
+            document.getElementById('pending-list').innerHTML = list.length ? `<h4 style="margin:20px 0 6px;">未完賽單位</h4>` + list.map(id => {
+                const s = groupStates[id];
+                let ops = s.dnf ? btn(`setDnf('${id}','')`, '取消標記') : ['未完賽', '棄權', '失格'].map(t => btn(`setDnf('${id}','${t}')`, t)).join('');
+                if (s.lastRecord) ops += btn(`restoreRecord('${id}')`, `恢復原紀錄 ${formatSpent(s.lastRecord.spentMs)}`);
+                return `<div style="padding:4px 0; border-bottom:1px solid #ddd;">${s.group} ${s.unit} ${s.dnf ? `<b>（${s.dnf}）</b>` : ''} <span class="admin-only">${ops}</span></div>`;
+            }).join('') : '';
+        }
+
         function openHistoryModal() {
+            renderPending();
             document.getElementById('history-body').innerHTML = finishedList().map(r =>
                 `<tr><td>${r.rank}</td><td>${r.group}</td><td>${r.unit}</td><td>${r.board}</td><td>${r.startStr}</td><td>${r.endStr}</td><td>${formatSpent(r.spentMs)}</td><td class="admin-only"><button class="btn" onclick="undoFinish('${r.id}')" style="background:var(--danger); padding:4px 10px; font-size:0.8rem;">撤銷完賽</button></td></tr>`
             ).join('') || `<tr><td colspan="8" style="color:#999;">尚無完賽紀錄</td></tr>`;
@@ -1012,9 +1122,11 @@ body{background:repeating-linear-gradient(45deg,#101014 0 4px,#15151b 4px 8px)!i
 
         function exportHistory() {
             const list = finishedList();
-            if (list.length === 0) return uiAlert("尚無完賽紀錄");
+            const others = Object.values(groupStates).filter(s => s.dnf || s.absent);
+            if (list.length === 0 && others.length === 0) return uiAlert("尚無完賽紀錄");
             let csv = "名次(考場內),考場,單位,盤號,開始時間,結束時間,花費時間\n";
             list.forEach(r => { csv += [r.rank, r.group, csvCell(r.unit), r.board, r.startStr, r.endStr, formatSpent(r.spentMs)].join(',') + "\n"; });
+            others.forEach(s => { csv += [s.absent ? '缺考' : s.dnf, s.group, csvCell(s.unit), s.board, '', '', ''].join(',') + "\n"; });
             const logs = pauseLogs();
             if (logs.length) {
                 csv += "\n暫停紀錄\n考場,暫停時間,繼續時間,暫停時長\n";
@@ -1233,6 +1345,11 @@ body{background:repeating-linear-gradient(45deg,#101014 0 4px,#15151b 4px 8px)!i
             if (document.hidden) { syncClock(); wasHidden = true; scheduleBackgroundAlarms(); }
             else { syncClock(); wasHidden = false; returnFromBackground(); }
         });
+
+        // iOS 在背景中斷音訊後，需由使用者點一下才能恢復
+        ['touchend', 'click'].forEach(ev => document.addEventListener(ev, () => {
+            if (audioCtx && audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
+        }, true));
 
         /* ---------- 手機相關：設定列收合、音效解鎖、螢幕恆亮 ---------- */
         function toggleConfig() {
