@@ -248,6 +248,54 @@
             .config-row:has(.num-input) > .btn:only-of-type { grid-column:1 / -1; }
         }
     </style>
+<style>
+/* ---------- 黑金尊榮配色 ---------- */
+:root{--primary:#d4af37;--warning:#d4af37;--gray:#3a352a;--success:#1e8e5a}
+    body{background:#0d0c0a!important} .event-header{background:#15130f!important;color:#fff!important;border-bottom:3px solid #d4af37}
+    .master-panel{background:#15130f!important;border-bottom-color:#d4af37!important;color:#fff}
+    .master-clock-box{background:#050504!important;border-color:#3a352a!important} .master-clock-display{color:#f6d98b!important;text-shadow:none!important}
+    .filter-bar{background:#0d0c0a!important} .timer-grid .card{background:#1b1813;color:#f7efd9;border-left-color:#d4af37;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+    .card .time-display{color:#f7efd9} .btn-finish:not(:disabled){background:#d4af37!important}
+    #master-start-btn{background:#d4af37!important} #master-pause-btn{background:#d4af37!important;color:#111!important}
+    .btn-finish:not(:disabled),#master-pause-btn{background:linear-gradient(160deg,#fbe7a8,#d4af37 45%,#a67c1e)!important;color:#1a1406!important}
+    .event-header{color:#f6d98b!important;letter-spacing:.06em}
+    .timer-grid .card{border:1px solid rgba(212,175,55,.55);border-left:6px solid #d4af37} .card .time-display{color:#f7efd9}
+    .master-clock-box{border:2px solid #d4af37!important}
+    #master-start-btn:disabled,#master-pause-btn:disabled{background:#3a352a!important;color:#fff!important;opacity:.6}
+    #f-A[style*="--gray"], #f-B[style*="--gray"], #f-all[style*="--gray"] { color:#e8dcc0 !important; }
+    .card .board-input { background:#0a0907 !important; color:#f6d98b !important; border:1px solid #8a7333 !important; border-radius:8px; }
+    .dot-red { background:#8d877a; box-shadow:none; }
+    .dot-running { background:#4fd8f0; box-shadow:0 0 10px #4fd8f0; }
+    .timer-grid .card.is-finished { background:#100e0a; border-left-color:#1e8e5a; }
+    .overtime, .master-clock-display.overtime { color:#ff6b6b !important; }
+    .card.is-paused .time-display { color:#d4af37; }
+    #stop-alarm { background:#c62828 !important; }
+</style>
+<style>
+/* ---------- V16 賽車風配色 ---------- */
+:root{--primary:#e10600;--warning:#ffd200;--gray:#2f3038;--success:#00a862;--danger:#e10600}
+body{background:repeating-linear-gradient(45deg,#101014 0 4px,#15151b 4px 8px)!important}
+.event-header{background:#e10600!important;color:#fff!important;font-style:italic;font-weight:900;border:0!important;border-bottom:10px solid transparent!important;border-image:repeating-conic-gradient(#fff 0 25%,#000 0 50%) 0 0 10 0/0 0 10px 0 / 0 round;position:relative}
+.event-header::after{content:"";position:absolute;left:0;right:0;bottom:-10px;height:10px;background:repeating-conic-gradient(#fff 0 25%,#000 0 50%) 0 0/10px 10px}
+.master-panel{background:#15151b!important;border-bottom:3px solid #e10600!important;color:#fff;padding-top:14px}
+.master-clock-box{background:#000!important;border:0!important;border-left:8px solid #e10600!important;border-right:8px solid #e10600!important;border-radius:4px}
+.master-clock-display{color:#fff!important;font-style:italic;font-weight:900;text-shadow:none!important}
+.master-clock-display.overtime,.overtime{color:#ff3b30!important}
+.btn,.btn-finish{font-style:italic;font-weight:900;border-radius:4px}
+#master-start-btn{background:#e10600!important}
+#master-pause-btn{background:#ffd200!important;color:#111!important}
+#master-start-btn:disabled,#master-pause-btn:disabled{background:#2f3038!important;color:#b8b8c0!important}
+.filter-bar{background:#101014!important}
+.timer-grid .card{background:#1f2027!important;color:#fff;border:0;border-left:8px solid #e10600;border-radius:4px 16px 4px 4px}
+.card>div:first-of-type{font-style:italic;font-weight:900}
+.card .time-display{color:#fff;font-style:italic}
+.card .board-input{background:#fff!important;color:#111!important;border:0!important;border-radius:3px;font-weight:900}
+.btn-finish:not(:disabled){background:#e10600!important;color:#fff!important;box-shadow:inset 0 -4px 0 rgba(0,0,0,.3)}
+.btn-finish:disabled{background:#33343d!important;color:#b8b8c0!important}
+.timer-grid .card.is-finished{background:#17181d!important;border-left-color:#00a862}
+#stop-alarm{background:#ffd200!important;color:#111!important}
+</style>
+<style>#f-A[style*="--warning"],#f-B[style*="--warning"],#f-all[style*="--warning"]{color:#111!important}</style>
 </head>
 <body id="main-body">
 
@@ -1237,5 +1285,35 @@
         setPanelH();
         if ('ResizeObserver' in window) new ResizeObserver(setPanelH).observe(panel);
     </script>
+<style>.ico{width:1.15em;height:1.15em;vertical-align:-.22em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;margin-right:.3em}</style>
+<script>
+/* 以同一風格的線條圖示取代表情符號（含程式執行中更新的文字） */
+(function () {
+    const ICONS = {"🏆": "<path d=\"M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 5M17 6h3a3 3 0 0 1-3 5M12 14v4M8 21h8M9 18h6\"/>", "⏱": "<circle cx=\"12\" cy=\"14\" r=\"7\"/><path d=\"M12 14V10M10 3h4M12 3v4M18 8l2-2\"/>", "⚙": "<path d=\"M4 7h9M19 7h1M4 17h1M11 17h9\"/><circle cx=\"16\" cy=\"7\" r=\"3\"/><circle cx=\"8\" cy=\"17\" r=\"3\"/>", "📢": "<path d=\"M11 5L6 9H3v6h3l5 4zM15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12\"/>", "🔔": "<path d=\"M6 9a6 6 0 0 1 12 0c0 6 2 7 2 8H4c0-1 2-2 2-8M10 20a2 2 0 0 0 4 0\"/>", "🔕": "<path d=\"M6 9a6 6 0 0 1 12 0c0 6 2 7 2 8H4c0-1 2-2 2-8M10 20a2 2 0 0 0 4 0M3 3l18 18\"/>", "🔒": "<rect x=\"5\" y=\"11\" width=\"14\" height=\"10\" rx=\"2\"/><path d=\"M8 11V8a4 4 0 0 1 8 0v3\"/>", "🚀": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M10 8l6 4-6 4z\"/>", "▶": "<path d=\"M7 5l12 7-12 7z\"/>", "⏸": "<path d=\"M9 5v14M15 5v14\"/>", "⏳": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/>", "📊": "<path d=\"M4 20h16M7 20v-7M12 20V5M17 20v-11\"/>", "🛑": "<path d=\"M4 12a8 8 0 1 0 3-6M4 4v5h5\"/>", "🔁": "<path d=\"M17 3l4 4-4 4M3 11V9a2 2 0 0 1 2-2h16M7 21l-4-4 4-4M21 13v2a2 2 0 0 1-2 2H3\"/>", "📥": "<path d=\"M12 3v12M7 10l5 5 5-5M4 20h16\"/>", "📤": "<path d=\"M12 15V3M7 8l5-5 5 5M4 20h16\"/>", "🏁": "<path d=\"M5 21V4M5 4c5-3 9 3 14 0v10c-5 3-9-3-14 0\"/>", "✅": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 12l3 3 5-6\"/>", "✕": "<path d=\"M6 6l12 12M18 6L6 18\"/>", "✖": "<path d=\"M6 6l12 12M18 6L6 18\"/>", "⚠": "<path d=\"M12 4L2 20h20zM12 10v4M12 17v.5\"/>"};
+    const re = new RegExp('(' + Object.keys(ICONS).join('|') + ')\uFE0F?', 'gu');
+    function swap(node) {
+        const p = node.parentNode, text = node.nodeValue;
+        if (!p || /^(SCRIPT|STYLE|TEXTAREA|TITLE|OPTION)$/.test(p.nodeName) || !text.match(re)) return;
+        const box = document.createDocumentFragment();
+        text.split(re).forEach((part, i) => {
+            if (!(i % 2)) { box.append(part); return; }
+            const t = document.createElement('template');
+            t.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[part] + '</svg>';
+            box.append(t.content);
+        });
+        p.replaceChild(box, node);
+    }
+    function scan(root) {
+        if (root.nodeType === 3) return swap(root);
+        const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), list = [];
+        while (w.nextNode()) list.push(w.currentNode);
+        list.forEach(swap);
+    }
+    scan(document.body);
+    new MutationObserver(ms => ms.forEach(m => {
+        if (m.type === 'characterData') swap(m.target); else m.addedNodes.forEach(scan);
+    })).observe(document.body, { childList: true, subtree: true, characterData: true });
+})();
+</script>
 </body>
 </html>
