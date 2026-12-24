@@ -303,7 +303,7 @@
     <div class="modal-overlay" id="audio-modal">
         <div class="modal-content" style="max-width:500px;">
             <h3>📢 鈴聲管理</h3><hr>
-            <p style="font-size:0.85rem; color:#666;">未選擇檔案時，會使用內建提示音（預警：兩次上揚鈴音；結束：號角式和弦）。</p>
+            <p style="font-size:0.85rem; color:#666;">未選擇檔案時，會使用內建提示音（預警：兩次低高氣笛；結束：上行號角旋律，重複至按停止）。</p>
             <p>1. 預警鈴聲：<input accept="audio/*" onchange="loadAudio(this, 'warn')" type="file"> <button class="btn" onclick="playSound('warn')" style="color:#333; padding:2px 8px;">▶️ 測試</button></p>
             <p>2. 結束鈴聲：<input accept="audio/*" onchange="loadAudio(this, 'end')" type="file"> <button class="btn" onclick="playSound('end', true)" style="color:#333; padding:2px 8px;">▶️ 測試</button></p>
             <button class="btn" onclick="resetAudio()" style="width:100%; background:var(--primary);">🔁 恢復內建提示音</button>
@@ -1031,29 +1031,37 @@
         }
 
         // 沒有自訂音檔時，使用內建提示音
-        /* 內建音：明亮上揚的大調和弦（基音 + 泛音，手機喇叭較聽得清楚） */
+        /* 內建音：柔和氣笛旋律（預警：低高跳音；結束：上行號角收和弦） */
         function chime(ctx, type, at) {
-            const G5 = 783.99, C6 = 1046.5, E6 = 1318.51, G6 = 1567.98;
-            const fanfare = o => [[[C6], o, 0.16], [[E6], o + 0.16, 0.16], [[G6], o + 0.32, 0.16], [[C6, E6, G6], o + 0.52, 0.9]];
-            const notes = type === 'end'
-                ? [...fanfare(0), ...fanfare(1.6), [[C6, E6, G6], 3.2, 1.6]]
-                : [[[G5], 0, 0.18], [[C6], 0.2, 0.4], [[G5], 0.75, 0.18], [[C6], 0.95, 0.5]];
-            const nodes = [];
-            notes.forEach(([freqs, offset, dur]) => freqs.forEach(f => {
-                [[1, 0.6], [2, 0.25], [3, 0.12]].forEach(([mult, amp]) => {
-                    const o = ctx.createOscillator(), g = ctx.createGain(), t = at + offset;
-                    const peak = amp / freqs.length;
-                    o.type = 'sine'; o.frequency.value = f * mult;
-                    g.gain.setValueAtTime(0, t);
-                    g.gain.linearRampToValueAtTime(peak, t + 0.01);
-                    g.gain.linearRampToValueAtTime(peak * 0.7, t + dur * 0.8);
-                    g.gain.linearRampToValueAtTime(0, t + dur);
-                    o.connect(g); g.connect(ctx.destination);
-                    o.start(t); o.stop(t + dur);
-                    nodes.push(o);
+            const C = 523.25, E = 659.25, G = 783.99, A = 880, C2 = 1046.5, R = ctx.sampleRate;
+            const seq = type === 'end'
+                ? [[[C], .2], [[E], .2], [[G], .2], [[C2], .45], [[A], .2], [[C2], .2], [[G], .45], [[E], .2], [[G], .2], [[C, E, G, C2], 1.2]]
+                : [[[G], .18], [[C2], .3], [[G], .18], [[C2], .45]];
+            const total = seq.reduce((sum, n) => sum + n[1] + .04, 0);
+            const data = new Float32Array(Math.ceil(total * R));
+            let pos = 0, peak = 0;
+            seq.forEach(([freqs, dur]) => {
+                const len = Math.floor(dur * R), attack = .02 * R, release = .08 * R;
+                freqs.forEach(f => {
+                    for (let i = 0; i < len; i++) {
+                        const t = i / R;
+                        let v = 0;
+                        [1, .55, .25, .1].forEach((amp, k) => { v += amp * Math.sin(2 * Math.PI * f * (k + 1) * t); });
+                        v = Math.tanh(v * (1 + .08 * Math.sin(2 * Math.PI * 6 * t)) * .7);
+                        v *= Math.min(1, i / attack, (len - 1 - i) / release);
+                        data[pos + i] += v / Math.pow(freqs.length, .7);
+                    }
                 });
-            }));
-            return nodes;
+                pos += len + Math.floor(.04 * R);
+            });
+            data.forEach(v => { peak = Math.max(peak, Math.abs(v)); });
+            const buffer = ctx.createBuffer(1, data.length, R), out = buffer.getChannelData(0);
+            data.forEach((v, i) => { out[i] = v / peak * .98; });
+            const source = ctx.createBufferSource();
+            source.buffer = buffer;
+            source.connect(ctx.destination);
+            source.start(at);
+            return [source];
         }
 
         function resetAudio() {
@@ -1086,7 +1094,7 @@
                     } catch (e) { console.warn('內建提示音無法播放', e); }
                 };
                 once();
-                loop.timer = setInterval(once, 5400);
+                loop.timer = setInterval(once, 4800);
             };
             if (customAudio.end) {
                 loop.audio = new Audio(customAudio.end);
