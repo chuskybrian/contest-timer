@@ -1,1458 +1,175 @@
-<!DOCTYPE html>
-<html lang="zh-TW">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="theme-color" content="#2c3e50">
-    <title>116年度二次變電自動化類技能競賽 - 賽事控制台(CSV分配版)</title>
-    <style>
-        :root {
-            --primary: #1a73e8;
-            --danger: #ea4335;
-            --success: #34a853;
-            --warning: #fbbc05;
-            --dark: #121212;
-            --finished: #ecf0f1;
-            --gold: #ffd700;
-            --gray: #666;
-        }
-
-        body {
-            font-family: "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
-            background: #2c3e50;
-            color: white;
-            padding: 10px;
-            margin: 0;
-            min-width: 1250px;
-            user-select: none;
-        }
-
-        .event-header {
-            text-align: center;
-            background: linear-gradient(to right, #1a73e8, #00e5ff);
-            padding: 15px;
-            font-size: 1.8rem;
-            font-weight: bold;
-            border-radius: 8px 8px 0 0;
-            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
-        }
-
-        .master-panel {
-            background: var(--dark);
-            padding: 20px 25px;
-            border-radius: 0 0 12px 12px;
-            margin-bottom: 20px;
-            box-shadow: 0 8px 25px rgba(0,0,0,0.6);
-            position: sticky;
-            top: 0;
-            z-index: 100;
-            border-bottom: 4px solid var(--primary);
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 20px;
-        }
-
-        .is-locked .admin-only { display: none !important; }
-        .is-locked .board-input { pointer-events: none; background: #eee !important; color: #777 !important; }
-
-        .config-section { flex: 2.5; display: flex; flex-direction: column; gap: 10px; }
-        .config-row { display: flex; align-items: center; gap: 10px; white-space: nowrap; font-size: 0.95rem; }
-        .num-input {
-            height: 28px;
-            width: 50px;
-            background: #333;
-            color: #fff;
-            border: 1px solid #555;
-            text-align: center;
-            border-radius: 4px;
-            font-weight: bold;
-        }
-
-        .master-clock-box {
-            background: #000;
-            padding: 10px 30px;
-            border-radius: 8px;
-            border: 2px solid #333;
-            text-align: center;
-            width: 320px;
-        }
-        .master-clock-display {
-            font-size: 3.8rem;
-            font-family: 'Courier New', monospace;
-            color: #00ff00;
-            font-weight: bold;
-            line-height: 1.1;
-        }
-        .master-clock-display.overtime { color: #ff5252 !important; }
-
-        .status-dot {
-            width: 14px;
-            height: 14px;
-            border-radius: 50%;
-            display: inline-block;
-            margin-right: 8px;
-            background: #444;
-            border: 1px solid rgba(255,255,255,0.2);
-        }
-        .dot-red { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
-        .dot-yellow { background: var(--warning); box-shadow: 0 0 8px var(--warning); }
-        .dot-green { background: var(--success); box-shadow: 0 0 8px var(--success); }
-        .dot-running { background: #00e5ff; animation: blink 1s infinite; }
-        @keyframes blink { 0% { opacity:1; } 50% { opacity:0.3; } 100% { opacity:1; } }
-
-        .timer-grid { display: flex; flex-wrap: wrap; gap: 15px; padding: 10px; }
-        .card {
-            background: #ffffff;
-            color: #333;
-            padding: 18px;
-            border-radius: 8px;
-            border-left: 10px solid var(--primary);
-            width: 250px;
-            position: relative;
-            display: flex;
-            flex-direction: column;
-            transition: all 0.3s ease;
-        }
-        .card.is-finished {
-            background: var(--finished) !important;
-            border-left-color: #7f8c8d;
-            opacity: 0.85;
-            transform: scale(0.95);
-        }
-
-        .card.is-paused { outline: 3px solid var(--warning); }
-        .card.is-paused .time-display { color: #e67e22; }
-        .master-clock-display.paused { color: #ff9800 !important; animation: blink 1s infinite; }
-
-        .time-display { font-size: 3rem; font-family: 'Courier New', monospace; font-weight: bold; text-align: center; margin: 10px 0; }
-        .overtime { color: #8e44ad !important; }
-
-        .btn {
-            border: none;
-            border-radius: 6px;
-            cursor: pointer;
-            font-weight: bold;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            padding: 8px 15px;
-            color: white;
-        }
-        .btn:disabled { opacity: 0.4; cursor: not-allowed; }
-        .btn-finish {
-            width: 100%;
-            height: 50px;
-            background: var(--danger);
-            color: white;
-            font-size: 1.4rem;
-            border: none;
-            border-radius: 6px;
-            cursor: pointer;
-            font-weight: bold;
-        }
-        .btn-finish:disabled { background: #bbb; cursor: not-allowed; }
-
-        .modal-overlay {
-            display: none;
-            position: fixed;
-            top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(0,0,0,0.85);
-            z-index: 2000;
-            justify-content: center;
-            align-items: center;
-        }
-        .modal-content {
-            background: #fff;
-            color: #333;
-            width: 90%;
-            max-width: 1000px;
-            border-radius: 12px;
-            padding: 25px;
-            max-height: 90vh;
-            overflow-y: auto;
-        }
-
-        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
-        th { background: #f2f2f2; padding: 12px 8px; border: 1px solid #ccc; }
-        td { padding: 10px 8px; border: 1px solid #ccc; text-align: center; }
-
-        input.board-locked { background: #eee !important; color: #777 !important; cursor: not-allowed; }
-
-        /* ---------- 手機 / 平板版面 ---------- */
-        input, textarea { -webkit-user-select: text; user-select: text; }
-        button, input, label { touch-action: manipulation; }
-        .mobile-only { display: none; }
-
-        @media (max-width: 900px) {
-            body { min-width: 0; padding: 6px; padding-top: calc(6px + env(safe-area-inset-top)); padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
-            .event-header { font-size: 1.1rem; padding: 10px 8px; }
-            .master-panel { flex-wrap: wrap; padding: 8px 10px; gap: 8px; margin-bottom: 10px; max-height: 100vh; overflow-y: auto; }
-            .master-clock-box { order: 1; flex: 1 1 100%; width: auto; box-sizing: border-box; padding: 4px 8px; }
-            .master-clock-display { font-size: 2.6rem; }
-            .action-section { order: 2; flex: 1 1 100%; display: grid !important; grid-template-columns: 1fr 1fr auto; gap: 8px !important; }
-            .action-section > div { display: none !important; grid-column: 1 / -1; }
-            .master-panel.show-config .action-section > div { display: flex !important; }
-            #master-start-btn { min-width: 0 !important; height: 44px !important; font-size: 1rem !important; }
-            #master-pause-btn { height: 44px !important; font-size: 1rem !important; }
-            .mobile-only { display: inline-flex; height: 44px; font-size: 1.2rem; }
-            .config-section { order: 4; flex: 1 1 100%; display: none; }
-            .master-panel.show-config .config-section { display: flex; }
-            .config-row { flex-wrap: wrap; white-space: normal; }
-            .num-input, .board-input { font-size: 16px !important; }
-            .num-input { height: 36px; width: 56px; }
-            .filter-bar { flex-wrap: wrap; padding: 6px 8px !important; }
-            .timer-grid { padding: 4px; gap: 10px; }
-            .card { box-sizing: border-box; width: calc(50% - 5px); padding: 14px; }
-            .time-display { font-size: 2.4rem; }
-            .board-input { width: 80px !important; height: 36px !important; }
-            .btn-finish { height: 56px; }
-            .modal-content { width: 96%; padding: 14px; }
-            .modal-content > div:first-child { flex-wrap: wrap; gap: 8px; }
-            #modal-unit-grid { grid-template-columns: repeat(2, 1fr) !important; }
-            th, td { padding: 6px 4px; font-size: 0.8rem; }
-        }
-        @media (max-width: 560px) {
-            .card { width: 100%; }
-        }
-
-        /* ---------- V11 手機版：一隊一列 ---------- */
-        @media (max-width: 900px) {
-            .filter-bar { position: sticky; top: var(--panel-h, 0px); z-index: 99; background: #2c3e50; }
-            #stat-text { font-size: 1rem !important; }
-            .timer-grid { flex-direction: column; flex-wrap: nowrap; gap: 6px; }
-            .timer-grid .card { width: 100%; box-sizing: border-box; display: grid; grid-template-columns: 1fr 104px; grid-template-areas: "name act" "board act" "time act"; align-items: center; column-gap: 8px; padding: 6px 8px; border-left-width: 7px; transform: none; }
-            .card > div:not(.time-display) { margin: 0 !important; }
-            .card > div:first-of-type { grid-area: name; }
-            .card > div:nth-of-type(2) { grid-area: board; }
-            .card .board-input { width: 64px !important; height: 34px !important; }
-            .card .time-display { grid-area: time; font-size: 1.4rem !important; margin: 2px 0 0; text-align: left; }
-            .card .btn-finish { grid-area: act; height: 60px; font-size: 1.05rem; }
-            /* 只看單一考場時，未完賽者的時間與大時鐘相同，不重複顯示 */
-            .timer-grid.one-room .card:not(.is-finished) .time-display { display: none; }
-            .timer-grid.one-room .card:not(.is-finished) { grid-template-areas: "name act" "board act"; }
-            /* 已完賽 / 缺考：成績放右側 */
-            .timer-grid .card.is-finished { grid-template-columns: 1fr auto; grid-template-areas: "name time" "board time"; }
-            .card.is-finished > span { position: static !important; grid-area: board; justify-self: end; }
-        }
-    </style>
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>競賽計時</title>
 <style>
-        /* 手機版：時、分、秒固定同一排 */
-        @media (max-width: 900px) {
-            .config-row:has(.num-input) { display:grid; grid-template-columns:repeat(3, minmax(0,1fr) auto); gap:8px 6px; align-items:center; width:100%; }
-            .config-row:has(.num-input) > b { grid-column:1 / -1; }
-            .config-row:has(.num-input) > .num-input { width:100%; min-width:0; box-sizing:border-box; margin:0; }
-            .config-row:has(.num-input) > .btn { grid-column:span 2; margin:0; padding-left:4px; padding-right:4px; }
-            .config-row:has(.num-input) > .btn:only-of-type { grid-column:1 / -1; }
-        }
-    </style>
-<style>
-/* ---------- 黑金尊榮配色 ---------- */
-:root{--primary:#d4af37;--warning:#d4af37;--gray:#3a352a;--success:#1e8e5a}
-    body{background:#0d0c0a!important} .event-header{background:#15130f!important;color:#fff!important;border-bottom:3px solid #d4af37}
-    .master-panel{background:#15130f!important;border-bottom-color:#d4af37!important;color:#fff}
-    .master-clock-box{background:#050504!important;border-color:#3a352a!important} .master-clock-display{color:#f6d98b!important;text-shadow:none!important}
-    .filter-bar{background:#0d0c0a!important} .timer-grid .card{background:#1b1813;color:#f7efd9;border-left-color:#d4af37;box-shadow:0 1px 4px rgba(0,0,0,.18)}
-    .card .time-display{color:#f7efd9} .btn-finish:not(:disabled){background:#d4af37!important}
-    #master-start-btn{background:#d4af37!important} #master-pause-btn{background:#d4af37!important;color:#111!important}
-    .btn-finish:not(:disabled),#master-pause-btn{background:linear-gradient(160deg,#fbe7a8,#d4af37 45%,#a67c1e)!important;color:#1a1406!important}
-    .event-header{color:#f6d98b!important;letter-spacing:.06em}
-    .timer-grid .card{border:1px solid rgba(212,175,55,.55);border-left:6px solid #d4af37} .card .time-display{color:#f7efd9}
-    .master-clock-box{border:2px solid #d4af37!important}
-    #master-start-btn:disabled,#master-pause-btn:disabled{background:#3a352a!important;color:#fff!important;opacity:.6}
-    #f-A[style*="--gray"], #f-B[style*="--gray"], #f-all[style*="--gray"] { color:#e8dcc0 !important; }
-    .card .board-input { background:#0a0907 !important; color:#f6d98b !important; border:1px solid #8a7333 !important; border-radius:8px; }
-    .dot-red { background:#8d877a; box-shadow:none; }
-    .dot-running { background:#4fd8f0; box-shadow:0 0 10px #4fd8f0; }
-    .timer-grid .card.is-finished { background:#100e0a; border-left-color:#1e8e5a; }
-    .overtime, .master-clock-display.overtime { color:#ff6b6b !important; }
-    .card.is-paused .time-display { color:#d4af37; }
-    #stop-alarm { background:#c62828 !important; }
-</style>
-<style>
-/* ---------- V16 賽車風配色 ---------- */
-:root{--primary:#e10600;--warning:#ffd200;--gray:#2f3038;--success:#00a862;--danger:#e10600}
-body{background:repeating-linear-gradient(45deg,#101014 0 4px,#15151b 4px 8px)!important}
-.event-header{background:#e10600!important;color:#fff!important;font-style:italic;font-weight:900;border:0!important;border-bottom:10px solid transparent!important;border-image:repeating-conic-gradient(#fff 0 25%,#000 0 50%) 0 0 10 0/0 0 10px 0 / 0 round;position:relative}
-.event-header::after{content:"";position:absolute;left:0;right:0;bottom:-10px;height:10px;background:repeating-conic-gradient(#fff 0 25%,#000 0 50%) 0 0/10px 10px}
-.master-panel{background:#15151b!important;border-bottom:3px solid #e10600!important;color:#fff;padding-top:14px}
-.master-clock-box{background:#000!important;border:0!important;border-left:8px solid #e10600!important;border-right:8px solid #e10600!important;border-radius:4px}
-.master-clock-display{color:#fff!important;font-style:italic;font-weight:900;text-shadow:none!important}
-.master-clock-display.overtime,.overtime{color:#ff3b30!important}
-.btn,.btn-finish{font-style:italic;font-weight:900;border-radius:4px}
-#master-start-btn{background:#e10600!important}
-#master-pause-btn{background:#ffd200!important;color:#111!important}
-#master-start-btn:disabled,#master-pause-btn:disabled{background:#2f3038!important;color:#b8b8c0!important}
-.filter-bar{background:#101014!important}
-.timer-grid .card{background:#1f2027!important;color:#fff;border:0;border-left:8px solid #e10600;border-radius:4px 16px 4px 4px}
-.card>div:first-of-type{font-style:italic;font-weight:900}
-.card .time-display{color:#fff;font-style:italic}
-.card .board-input{background:#fff!important;color:#111!important;border:0!important;border-radius:3px;font-weight:900}
-.btn-finish:not(:disabled){background:#e10600!important;color:#fff!important;box-shadow:inset 0 -4px 0 rgba(0,0,0,.3)}
-.btn-finish:disabled{background:#33343d!important;color:#b8b8c0!important}
-.timer-grid .card.is-finished{background:#17181d!important;border-left-color:#00a862}
-#stop-alarm{background:#ffd200!important;color:#111!important}
-</style>
-<style>#f-A[style*="--warning"],#f-B[style*="--warning"],#f-all[style*="--warning"]{color:#111!important}</style>
-<style>
-/* ---------- V17 賽車風精修 ---------- */
-body{background:repeating-linear-gradient(45deg,#0e0f12 0 4px,#14161b 4px 8px)!important}
-.filter-bar{background:#0e0f12!important}
-.master-panel,.timer-grid .card{background:linear-gradient(180deg,#22262e,#1a1d24)!important}
-.timer-grid .card.is-finished{background:#15171c!important}
-.master-clock-display,.time-display,#history-body td,#toasts b{font-variant-numeric:tabular-nums}
-#master-start-btn:not(:disabled),.btn-finish:not(:disabled){background:linear-gradient(180deg,#f11a14,#d00500)!important;box-shadow:inset 0 -4px 0 rgba(0,0,0,.35)}
-#master-pause-btn[style*="--success"]:not(:disabled){background:#00a862!important;color:#fff!important}
-/* 深色彈窗與表格 */
-.modal-content{background:#1b1e25!important;color:#f2f2f4!important;border:1px solid #3a3f4b;border-top:4px solid #e10600}
-.modal-content :is(h2,h3,h4,p,label,b,div,span:not(.status-dot)){color:inherit}
-.modal-content table{background:transparent;color:#f2f2f4;border-collapse:collapse}
-.modal-content th{background:#ffd200!important;color:#111!important}
-.modal-content td{background:transparent!important;color:#f2f2f4!important;border-color:#353a45!important}
-.modal-content tbody tr:nth-child(even){background:#242832!important}
-.modal-content tbody tr:nth-child(odd){background:#1b1e25!important}
-.modal-content :is(input,select){background:#0e0f12!important;color:#fff!important;border:1px solid #4a505c!important;border-radius:4px}
-.modal-content div:not(.btn){border-color:#353a45}
-#toasts>div{background:#1b1e25!important;color:#fff!important;border-color:#00a862!important}
-</style>
-<style>.modal-content table{display:block;overflow-x:auto;white-space:nowrap}</style>
-</head>
-<body id="main-body">
-
-    <div class="event-header">
-        🏆 116年度二次變電自動化類技能競賽
-    </div>
-
-    <div class="master-panel">
-        <div class="config-section">
-            <div class="config-row admin-only">
-                <b>⏱️ 設定時長：</b>
-                <input class="num-input" id="global-h" type="number" min="0" value="0">時
-                <input class="num-input" id="global-m" type="number" min="0" value="15">分
-                <input class="num-input" id="global-s" type="number" min="0" value="0">秒
-                <button class="btn" onclick="applyGlobalTime()" style="background:var(--primary)">套用</button>
-                <button class="btn" onclick="openModal('group-modal')" style="background:var(--success)">⚙️ 分群分配</button>
-                <button class="btn" onclick="openModal('audio-modal')" style="background:var(--gray)">📢 鈴聲</button>
-                <button class="btn" onclick="endRoom()" style="background:var(--gray)">🏁 結束本場</button>
-                <button class="btn" onclick="cancelRoom()" style="background:var(--danger)">🔁 取消啟動</button>
-            </div>
-
-            <div class="config-row admin-only">
-                <b>🔔 預警點：</b>
-                <input class="num-input" id="wh" type="number" min="0" value="0">時
-                <input class="num-input" id="wm" type="number" min="0" value="0">分
-                <input class="num-input" id="ws" type="number" min="0" value="0">秒
-                <button class="btn" onclick="addWarnPoint()" style="background:var(--warning); color:#333">新增</button>
-                <div id="warn-list" style="display:flex; overflow-x:auto; margin-left:10px; gap:5px;"></div>
-            </div>
-
-            <div class="config-row">
-                <label style="color:var(--warning); font-weight:bold; cursor:pointer;">
-                    <input id="ui-lock" onchange="toggleUILock()" type="checkbox"> 🔒 鎖定介面(防誤觸)
-                </label>
-            </div>
-        </div>
-
-        <div class="master-clock-box">
-            <div class="master-clock-display" id="master-display">00:15:00</div>
-            <div id="status-hint" style="font-size:0.8rem; color:var(--warning); font-weight:bold; margin-top:5px;">STANDBY</div>
-        </div>
-
-        <div class="action-section" style="display:flex; flex-direction:column; gap:10px;">
-            <button class="btn admin-only" id="master-start-btn" onclick="safeSyncStart()" style="background:#ff5722; height:50px; font-size:1.2rem; min-width:180px;">🚀 啟動目前考場</button>
-            <button class="btn" id="master-pause-btn" onclick="togglePause()" style="background:#e67e22; height:40px; font-size:1.05rem;" disabled>⏸ 暫停</button>
-            <button class="btn mobile-only" id="cfg-toggle" onclick="toggleConfig()" style="background:var(--gray)">⚙️</button>
-            <div style="display:flex; gap:8px;">
-                <button class="btn" onclick="openHistoryModal()" style="background:#8e44ad; flex:1;">📊 戰報</button>
-                <button class="btn admin-only" onclick="handleHardReset()" style="background:var(--gray); flex:1;">🛑 重設</button>
-            </div>
-        </div>
-    </div>
-
-    <div class="filter-bar" style="padding:10px 20px; display:flex; align-items:center; gap:10px;">
-        <button class="btn" id="f-all" onclick="setFilter('all')" style="background:var(--warning); color:#333">全部單位</button>
-        <button class="btn" id="f-A" onclick="setFilter('A')" style="background:var(--gray)">A 考場</button>
-        <button class="btn" id="f-B" onclick="setFilter('B')" style="background:var(--gray)">B 考場</button>
-        <span id="stat-text" style="margin-left:auto; font-weight:bold; color:var(--warning); font-size:1.2rem;">已完賽: 0 / 24</span>
-    </div>
-
-    <div class="timer-grid" id="grid"></div>
-
-    <button id="stop-alarm" class="btn" onclick="stopEndLoop()" style="display:none; position:fixed; left:12px; right:12px; bottom:calc(12px + env(safe-area-inset-bottom)); height:72px; font-size:1.5rem; background:var(--danger); z-index:4000; box-shadow:0 6px 20px rgba(0,0,0,.6);">🔕 停止鈴聲</button>
-
-    <div class="modal-overlay" id="audio-modal">
-        <div class="modal-content" style="max-width:500px;">
-            <h3>📢 鈴聲管理</h3><hr>
-            <p style="font-size:0.85rem; color:#666;">未選擇檔案時，會使用內建提示音（預警：兩次低高氣笛；結束：上行號角旋律，重複至按停止）。</p>
-            <p>1. 預警鈴聲：<input accept="audio/*" onchange="loadAudio(this, 'warn')" type="file"> <button class="btn" onclick="playSound('warn')" style="color:#333; padding:2px 8px;">▶️ 測試</button></p>
-            <p>2. 結束鈴聲：<input accept="audio/*" onchange="loadAudio(this, 'end')" type="file"> <button class="btn" onclick="playSound('end', true)" style="color:#333; padding:2px 8px;">▶️ 測試</button></p>
-            <button class="btn" onclick="resetAudio()" style="width:100%; background:var(--primary);">🔁 恢復內建提示音</button>
-            <button class="btn" onclick="closeModal('audio-modal')" style="width:100%; background:var(--gray); margin-top:15px;">關閉</button>
-        </div>
-    </div>
-
-    <div class="modal-overlay" id="history-modal">
-        <div class="modal-content">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-                <h2 style="margin:0;">📊 即時戰報 <span style="font-size:0.9rem; color:#888; font-weight:normal;">(名次依各考場內完賽順序計算)</span></h2>
-                <button class="btn" onclick="exportHistory()" style="background:var(--success); padding:10px 20px;">📥 匯出 CSV</button>
-            </div>
-            <div style="overflow-x:auto;">
-                <table><thead><tr><th>名次</th><th>考場</th><th>單位</th><th>盤號</th><th>開始時間</th><th>結束時間</th><th>花費時間</th><th class="admin-only">操作</th></tr></thead><tbody id="history-body"></tbody></table>
-            </div>
-            <div id="pending-list"></div>
-            <div id="pause-log"></div>
-            <button class="btn" onclick="closeModal('history-modal')" style="width:100%; margin-top:20px; background:var(--gray);">關閉</button>
-        </div>
-    </div>
-
-    <div class="modal-overlay" id="group-modal">
-        <div class="modal-content">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-                <h3>⚙️ 考場分配 (勾選者為 A 考場，未勾選為 B 考場)</h3>
-                <div style="display:flex; gap:8px;">
-                    <input type="file" id="csv-file" accept=".csv,.txt" style="display:none" onchange="importGroupCSV(this)">
-                    <button class="btn" onclick="exportGroupCSV()" style="background:var(--gray); font-size:0.8rem;">📤 匯出目前分配</button>
-                    <button class="btn" onclick="document.getElementById('csv-file').click()" style="background:var(--primary); font-size:0.8rem;">📥 匯入 CSV 分配</button>
-                </div>
-            </div>
-            <p style="font-size:0.8rem; color:#888; margin:6px 0 0;">CSV 格式：每列「單位名稱,A 或 B 或 缺考」，例如「基隆區處,A」「花蓮區處,缺考」。勾選「缺考」的單位不參賽，不計入啟動檢查與完賽統計。已完賽或所在考場已啟動的單位無法變更。</p>
-            <hr>
-            <div id="modal-unit-grid" style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px;"></div>
-            <div style="display:flex; gap:10px; margin-top:20px;">
-                <button class="btn" onclick="closeModal('group-modal')" style="flex:1; background:var(--gray);">取消</button>
-                <button class="btn" onclick="saveGroupSettings()" style="flex:3; background:var(--primary);">確認並儲存變更</button>
-            </div>
-        </div>
-    </div>
-
-    <div class="modal-overlay" id="dialog-modal" style="z-index:3000;">
-        <div class="modal-content" style="max-width:420px; text-align:center;">
-            <div id="dialog-msg" style="font-size:1.2rem; white-space:pre-line; margin:10px 0 22px; line-height:1.6;"></div>
-            <div style="display:flex; gap:10px;">
-                <button class="btn" id="dialog-cancel" style="flex:1; background:var(--gray); font-size:1.1rem; padding:12px;">取消</button>
-                <button class="btn" id="dialog-ok" style="flex:1; background:var(--primary); font-size:1.1rem; padding:12px;">確定</button>
-            </div>
-        </div>
-    </div>
-
-    <script>
-        const units = ["基隆區處", "北市區處", "桃園區處", "新竹區處", "台中區處", "彰化區處", "嘉義區處", "台南區處", "高雄區處", "屏東區處", "台東區處", "花蓮區處", "宜蘭區處", "澎湖區處", "北北區處", "北西區處", "北南區處", "苗栗區處", "雲林區處", "鳳山區處", "新營區處", "南投區處", "金門區處", "馬祖區處"];
-        const ROOMS = ['A', 'B'];
-        const STORAGE_KEY = 'substation_contest_116_v6';
-        const AUDIO_KEY = 'substation_contest_116_v6_audio';
-
-        const newRoom = () => ({ running: false, done: false, paused: false, pausedAt: 0, pauses: [], startTs: 0, stopTs: 0, total: 0, lastSec: null });
-
-        let groupStates = {};
-        let rooms = { A: newRoom(), B: newRoom() };
-        let warnPoints = [];
-        let currentFilter = 'all';
-        let hasExported = false;
-        let skipUnloadWarning = false;
-        let customAudio = { warn: '', end: '' };
-        let audioCtx = null;
-
-        /* ---------- 防系統時間跳動：以單調時鐘 performance.now() 核對 Date.now() ---------- */
-        let clockOffset = 0, lastWall = Date.now(), lastPerf = performance.now(), wasHidden = document.hidden;
-        function syncClock() {
-            const w = Date.now(), p = performance.now();
-            const jump = (w - lastWall) - (p - lastPerf);
-            lastWall = w; lastPerf = p;
-            // 背景 / 鎖屏期間單調時鐘可能停走，此時「往後跳」視為正常經過的時間
-            if (Math.abs(jump) > 1500 && (jump < 0 || !wasHidden)) {
-                clockOffset += jump;
-                if (anyRunning()) {
-                    save();
-                    uiAlert(`偵測到系統時間被調整 ${(jump / 1000).toFixed(1)} 秒，計時已自動扣除此差值。`);
-                }
-            }
-        }
-        function clock() { syncClock(); return Date.now() - clockOffset; }
-
-        /* ---------- 工具函式 ---------- */
-        const pad = n => String(n).padStart(2, '0');
-
-        function formatTime(ts) {
-            const a = Math.abs(ts);
-            return `${ts < 0 ? "+" : ""}${pad(Math.floor(a / 3600))}:${pad(Math.floor((a % 3600) / 60))}:${pad(a % 60)}`;
-        }
-        function formatSpent(ms) {
-            const sec = Math.floor(ms / 1000);
-            const tenth = Math.floor((ms % 1000) / 100);
-            return `${formatTime(sec)}.${tenth}`;
-        }
-        function nowStr(ts) {
-            const d = ts ? new Date(ts + clockOffset) : new Date();
-            return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-        }
-        function stampStr() {
-            const d = new Date();
-            return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
-        }
-        function readHMS(h, m, s) {
-            const v = id => Math.max(0, parseInt(document.getElementById(id).value) || 0);
-            return v(h) * 3600 + v(m) * 60 + v(s);
-        }
-        function getTotalSet() { return readHMS('global-h', 'global-m', 'global-s'); }
-        function downloadCSV(text, filename) {
-            const blob = new Blob(["\uFEFF" + text], { type: 'text/csv;charset=utf-8;' });
-            const link = document.createElement("a");
-            link.href = URL.createObjectURL(blob);
-            link.download = filename;
-            link.click();
-            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-        }
-        const csvCell = v => `"${String(v).replace(/"/g, '""')}"`;
-
-        /* ---------- 計時核心（以絕對時間戳計算，不會累積誤差） ---------- */
-        function roomRemaining(g) {
-            const r = rooms[g];
-            if (!r.running && !r.done) return getTotalSet();
-            const end = r.done ? r.stopTs : (r.paused ? r.pausedAt : clock());
-            return r.total - (end - r.startTs) / 1000;
-        }
-        function unitRemaining(s) {
-            return s.finished ? s.remaining : roomRemaining(s.group);
-        }
-        const anyRunning = () => ROOMS.some(g => rooms[g].running);
-        const canMove = s => !s.finished && !rooms[s.group].running && !rooms[s.group].done;
-        const isBoardLocked = s => s.finished || rooms[s.group].running || rooms[s.group].done;
-
-        /* ---------- 存檔 / 還原（避免誤按 F5 或意外關閉導致資料全失） ---------- */
-        function save() {
-            try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify({
-                    units, groupStates, rooms, warnPoints, hasExported, clockOffset,
-                    cfg: { h: document.getElementById('global-h').value, m: document.getElementById('global-m').value, s: document.getElementById('global-s').value }
-                }));
-            } catch (e) { /* 瀏覽器禁用儲存時忽略 */ }
-        }
-        function load() {
-            try {
-                const raw = localStorage.getItem(STORAGE_KEY);
-                if (raw) {
-                    const d = JSON.parse(raw);
-                    if (JSON.stringify(d.units) === JSON.stringify(units)) {
-                        groupStates = d.groupStates;
-                        rooms = d.rooms;
-                        warnPoints = d.warnPoints || [];
-                        hasExported = !!d.hasExported;
-                        clockOffset = d.clockOffset || 0;
-                        Object.values(groupStates).forEach(s => { s.absent = !!s.absent; });
-                        if (d.cfg) {
-                            document.getElementById('global-h').value = d.cfg.h;
-                            document.getElementById('global-m').value = d.cfg.m;
-                            document.getElementById('global-s').value = d.cfg.s;
-                        }
-                        ROOMS.forEach(g => { if (rooms[g].running) rooms[g].lastSec = Math.ceil(roomRemaining(g)); });
-                    }
-                }
-                const a = localStorage.getItem(AUDIO_KEY);
-                if (a) customAudio = Object.assign(customAudio, JSON.parse(a));
-            } catch (e) { /* 損毀的存檔直接忽略，使用預設值 */ }
-        }
-
-        function init() {
-            units.forEach((u, i) => {
-                groupStates['u' + i] = { unit: u, group: 'A', absent: false, board: "", finished: false, rank: 0, remaining: 0, finishedAt: 0, spentMs: 0, startStr: "", endStr: "" };
-            });
-            load();
-            document.querySelectorAll('.num-input').forEach(i => i.addEventListener('change', save));
-            ['global-h', 'global-m', 'global-s'].forEach(id => document.getElementById(id).addEventListener('input', () => { updateMaster(); }));
-            renderWarns();
-            refreshGrid();
-            setInterval(mainLoop, 200);
-        }
-
-        /* ---------- 畫面 ---------- */
-        function boardCounts() {
-            const m = {};
-            Object.values(groupStates).forEach(s => { if (s.board !== "" && !s.absent) m[s.board] = (m[s.board] || 0) + 1; });
-            return m;
-        }
-        function dotClassFor(s, m) {
-            let c = "dot-red";
-            if (s.board !== "") c = (m[s.board] > 1) ? "dot-yellow" : "dot-green";
-            if (rooms[s.group].running && !s.finished && c === "dot-green") c = "dot-running";
-            return c;
-        }
-        // 只更新燈號與重複提示，不重建整個畫面（避免輸入盤號時失去焦點）
-        function updateIndicators() {
-            const m = boardCounts();
-            Object.keys(groupStates).forEach(id => {
-                const s = groupStates[id];
-                const dot = document.getElementById('dot-' + id);
-                if (dot) dot.className = 'status-dot ' + dotClassFor(s, m);
-                const inp = document.getElementById('board-' + id);
-                if (inp) inp.style.border = (!isBoardLocked(s) && s.board !== "" && m[s.board] > 1) ? '2px solid var(--warning)' : '';
-            });
-        }
-
-        function refreshGrid() {
-            const grid = document.getElementById('grid');
-            grid.innerHTML = '';
-            grid.classList.toggle('one-room', currentFilter !== 'all');
-            let gT = 0, gF = 0, gAbs = 0;
-            const m = boardCounts();
-
-            const sortedIds = Object.keys(groupStates).sort((a, b) => {
-                const sA = groupStates[a], sB = groupStates[b];
-                // 考場進行中卡片位置固定，避免移位點錯；結束後才依成績排序
-                const key = x => x.absent ? 3 : rooms[x.group].running ? 0 : x.dnf ? 2 : x.finished ? 1 : 0;
-                if (key(sA) !== key(sB)) return key(sA) - key(sB);
-                if (key(sA) === 1) return sA.group === sB.group ? sA.rank - sB.rank : sA.group.localeCompare(sB.group);
-                return 0;
-            });
-
-            sortedIds.forEach(id => {
-                const s = groupStates[id];
-                if (currentFilter !== 'all' && s.group !== currentFilter) return;
-                if (s.dnf) {
-                    gT++;
-                    const dc = document.createElement('div');
-                    dc.className = 'card is-finished';
-                    dc.id = 'card-' + id;
-                    dc.innerHTML = `<div style="font-weight:bold; font-size:1.1rem;"><span class="status-dot"></span>${s.unit}</div>
-                        <div style="margin:8px 0; font-size:0.9rem; color:#888;">盤號 ${s.board} [${s.group}考場]</div>
-                        <div class="time-display" style="color:#999;">${s.dnf}</div>`;
-                    grid.appendChild(dc);
-                    return;
-                }
-                if (s.absent) {
-                    gAbs++;
-                    const ac = document.createElement('div');
-                    ac.className = 'card is-finished';
-                    ac.id = 'card-' + id;
-                    ac.innerHTML = `<div style="font-weight:bold; font-size:1.1rem;"><span class="status-dot"></span>${s.unit}</div>
-                        <div style="margin:8px 0; font-size:0.9rem; color:#888;">[${s.group}考場]</div>
-                        <div class="time-display" style="color:#999; font-size:2rem;">缺考</div>`;
-                    grid.appendChild(ac);
-                    return;
-                }
-                gT++; if (s.finished) gF++;
-
-                const locked = isBoardLocked(s);
-                const dup = !locked && s.board !== "" && m[s.board] > 1;
-                const canFinish = rooms[s.group].running && !rooms[s.group].paused && !s.finished;
-
-                const card = document.createElement('div');
-                card.className = `card ${s.finished ? 'is-finished' : ''} ${(!s.finished && rooms[s.group].paused) ? 'is-paused' : ''}`;
-                card.id = 'card-' + id;
-                card.innerHTML = `
-                    ${s.finished ? `<span style="position:absolute; right:10px; top:10px; background:var(--gold); color:#000; padding:2px 8px; border-radius:20px; font-weight:bold; font-size:0.8rem;">${s.group} 第 ${s.rank} 名</span>` : ""}
-                    <div style="font-weight:bold; font-size:1.1rem;"><span id="dot-${id}" class="status-dot ${dotClassFor(s, m)}"></span>${s.unit}</div>
-                    <div style="margin:8px 0; font-size:0.9rem;">
-                        盤號: <input id="board-${id}" type="number" min="1" max="${units.length + 1}" step="1" value="${s.board}"
-                        class="board-input ${locked ? 'board-locked' : ''}" ${locked ? 'readonly' : ''}
-                        oninput="onBoardInput('${id}', this)" onchange="onBoardChange('${id}', this)"
-                        style="width:60px; height:24px; text-align:center; ${dup ? 'border: 2px solid var(--warning);' : ''}">
-                        <span style="font-size:0.7rem; color:#888; margin-left:5px;">[${s.group}考場]</span>
-                    </div>
-                    <div class="time-display" id="disp-${id}"></div>
-                    ${s.finished ? "" : `<button class="btn-finish" onclick="finish('${id}')" ${canFinish ? "" : "disabled"}>${rooms[s.group].paused ? '⏸ 暫停中' : '🏁 完賽'}</button>`}
-                `;
-                grid.appendChild(card);
-                refreshTimeUI(id, unitRemaining(s));
-            });
-            document.getElementById('stat-text').innerText = `已完賽: ${gF} / ${gT}` + (gAbs ? ` (缺考 ${gAbs})` : '');
-            updateMaster();
-            updateWakeLock();
-        }
-
-        function refreshTimeUI(id, rem) {
-            const d = document.getElementById(`disp-${id}`);
-            if (d) { d.innerText = formatTime(Math.ceil(rem)); d.className = 'time-display ' + (rem < 0 ? 'overtime' : ''); }
-        }
-
-        // 總時鐘：選 A/B 顯示該考場；選「全部」顯示進行中的考場
-        function updateMaster() {
-            updatePauseButton();
-            let g = currentFilter !== 'all' ? currentFilter : (rooms.A.running ? 'A' : (rooms.B.running ? 'B' : null));
-            const rem = g ? roomRemaining(g) : getTotalSet();
-            const disp = document.getElementById('master-display');
-            disp.innerText = formatTime(Math.ceil(rem));
-            const pausedNow = !!(g && rooms[g].running && rooms[g].paused);
-            disp.className = 'master-clock-display ' + (pausedNow ? 'paused' : (rem < 0 ? 'overtime' : ''));
-
-            const hint = document.getElementById('status-hint');
-            let text = 'STANDBY', color = 'var(--warning)';
-            if (g) {
-                const r = rooms[g];
-                if (r.done) { text = 'ALL FINISHED'; color = '#00e5ff'; }
-                else if (r.running && r.paused) { text = 'PAUSED 暫停中'; color = '#ff9800'; }
-                else if (r.running) { text = rem <= 0 ? 'TIME UP (OVERTIME)' : 'RUNNING'; color = rem <= 0 ? '#ff5252' : '#00ff00'; }
-            }
-            hint.innerText = (g ? `${g} 考場 · ` : '') + text;
-            hint.style.color = color;
-
-            const btn = document.getElementById('master-start-btn');
-            if (currentFilter === 'all') { btn.disabled = true; btn.innerText = '請先選考場'; }
-            else {
-                const r = rooms[currentFilter];
-                btn.disabled = r.running || r.done;
-                btn.innerText = r.done ? `✅ ${currentFilter} 考場已結束` : (r.running ? `⏳ ${currentFilter} 場進行中` : `🚀 啟動 ${currentFilter} 場`);
-            }
-        }
-
-        function mainLoop() {
-            let playWarn = false, playEnd = false;
-            ROOMS.forEach(g => {
-                const r = rooms[g];
-                if (!r.running || r.paused) return;
-                const cur = Math.ceil(roomRemaining(g));
-                if (r.lastSec !== null && cur < r.lastSec) {
-                    // 以「跨越」判斷，即使分頁被背景節流漏掉某一秒也不會漏鈴
-                    if (warnPoints.some(w => r.lastSec > w && cur <= w)) playWarn = true;
-                    if (r.lastSec > 0 && cur <= 0) playEnd = true;
-                }
-                r.lastSec = cur;
-                Object.keys(groupStates).forEach(id => {
-                    const s = groupStates[id];
-                    if (s.group === g && !s.finished) refreshTimeUI(id, roomRemaining(g));
-                });
-            });
-            // 背景中且鈴聲已預先排程時，不重複播放
-            if (!(bgAlarms.length && audioCtx && audioCtx.state === 'running')) {
-                if (playEnd) playSound('end'); else if (playWarn) playSound('warn');
-            }
-            updateMaster();
-        }
-
-        /* ---------- 盤號 ---------- */
-        function parseBoard(v) {
-            if (v === "" || v === null) return { ok: true, val: "" };
-            const n = Number(v);
-            if (!Number.isInteger(n)) return { ok: false, msg: "盤號必須是整數！" };
-            if (n < 1) return { ok: false, msg: "盤號必須大於等於 1！" };
-            if (n > units.length + 1) return { ok: false, msg: `盤號不能超過單位數量+1 (${units.length + 1})！` };
-            return { ok: true, val: String(n) };
-        }
-        function onBoardInput(id, input) {
-            const r = parseBoard(input.value);
-            groupStates[id].board = r.ok ? r.val : "";
-            updateIndicators();
-            save();
-        }
-        function onBoardChange(id, input) {
-            const r = parseBoard(input.value);
-            if (!r.ok) {
-                uiAlert(r.msg);
-                input.value = "";
-                groupStates[id].board = "";
-            } else {
-                input.value = r.val;
-            }
-            updateIndicators();
-            save();
-        }
-
-        /* ---------- 啟動 / 完賽 / 撤銷 ---------- */
-        function checkStart(g) {
-            const r = rooms[g];
-            if (r.running || r.done) return { error: `${g} 考場已啟動過，無法重複啟動。` };
-            const total = getTotalSet();
-            if (total <= 0) return { error: "啟動失敗：設定時長必須大於 0。" };
-            const boardMap = boardCounts();
-            const groupUnits = Object.values(groupStates).filter(s => s.group === g && !s.absent);
-            if (groupUnits.length === 0) return { error: `啟動失敗：${g} 考場沒有任何單位。` };
-            for (let s of groupUnits) {
-                if (s.board === "") return { error: `啟動失敗：考場內尚有單位「未填盤號」(紅燈)：${s.unit}` };
-                if (boardMap[s.board] > 1) return { error: `啟動失敗：考場內存在「重複盤號」(黃燈)：${s.unit} (${s.board})` };
-            }
-            return { total, groupUnits };
-        }
-
-        function safeSyncStart() {
-            if (currentFilter === 'all') return uiAlert("請先選擇考場(A或B)進行啟動");
-            const g = currentFilter;
-            const c = checkStart(g);
-            if (c.error) return uiAlert(c.error);
-
-            uiConfirm(`啟動【${g} 考場】？\n時長：${formatTime(c.total)}\n啟動後盤號將無法修改！`, () => {
-                const c2 = checkStart(g); // 確認期間狀態可能已改變，再檢查一次
-                if (c2.error) return uiAlert(c2.error);
-                const r = rooms[g], stamp = nowStr();
-                r.running = true; r.done = false;
-                r.startTs = clock(); r.total = c2.total; r.lastSec = c2.total;
-                c2.groupUnits.forEach(s => { s.startStr = stamp; });
-                try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) {}
-                save();
-                refreshGrid();
-            });
-        }
-
-        /* ---------- 暫停 / 繼續 ---------- */
-        function pauseTarget() {
-            if (currentFilter !== 'all') return currentFilter;
-            const active = ROOMS.filter(g => rooms[g].running);
-            return active.length === 1 ? active[0] : null;
-        }
-
-        function updatePauseButton() {
-            const pb = document.getElementById('master-pause-btn');
-            if (!pb) return;
-            const g = pauseTarget();
-            if (!g) {
-                pb.disabled = true;
-                pb.innerText = ROOMS.every(x => rooms[x].running) ? '⏸ 暫停（請先選擇考場）' : '⏸ 暫停';
-                pb.style.background = '#e67e22';
-                return;
-            }
-            const r = rooms[g];
-            pb.disabled = !r.running;
-            pb.innerText = r.paused ? `▶ 繼續 ${g} 考場` : `⏸ 暫停 ${g} 考場`;
-            pb.style.background = r.paused ? 'var(--success)' : '#e67e22';
-        }
-
-        function togglePause() {
-            const g = pauseTarget();
-            if (!g) return uiAlert("請先選擇考場(A或B)");
-            const r = rooms[g];
-            if (!r.running) return;
-            if (r.paused) resumeRoom(g); else pauseRoom(g);
-        }
-
-        // 暫停：立即生效（緊急情況不需確認）
-        function pauseRoom(g) {
-            const r = rooms[g];
-            if (!r.running || r.paused) return;
-            r.paused = true;
-            r.pausedAt = clock();
-            r.pauses = r.pauses || [];
-            r.pauses.push({ start: nowStr(), end: "", ms: 0 });
-            save();
-            refreshGrid();
-        }
-
-        // 繼續：需確認，避免誤觸；以按下「確定」的時刻為恢復點
-        function resumeRoom(g) {
-            const r = rooms[g];
-            if (!r.running || !r.paused) return;
-            uiConfirm(`繼續 ${g} 考場計時？`, () => {
-                if (!r.paused) return;
-                const now = clock(), ms = now - r.pausedAt;
-                r.startTs += ms; // 把暫停期間從經過時間中扣掉
-                r.paused = false;
-                r.pausedAt = 0;
-                const p = r.pauses[r.pauses.length - 1];
-                if (p) { p.end = nowStr(now); p.ms = ms; }
-                r.lastSec = Math.ceil(roomRemaining(g));
-                save();
-                refreshGrid();
-            });
-        }
-
-        function recomputeRanks(g) {
-            Object.values(groupStates)
-                .filter(s => s.group === g && s.finished)
-                .sort((a, b) => a.finishedAt - b.finishedAt)
-                .forEach((s, i) => { s.rank = i + 1; });
-        }
-
-        // 按下即記時，不跳確認視窗；誤按可在 8 秒內按「復原」
-        function finish(id) {
-            const s = groupStates[id], r = rooms[s.group];
-            if (!r.running || r.paused || s.finished || s.dnf) return;
-            const now = clock();
-            s.finished = true;
-            s.finishedAt = now;
-            s.spentMs = now - r.startTs;
-            s.remaining = r.total - s.spentMs / 1000;
-            s.endStr = nowStr(now);
-            recomputeRanks(s.group);
-            hasExported = false;
-            closeRoomIfDone(s.group);
-            save();
-            refreshGrid();
-            showUndoToast(id, now);
-        }
-
-        function showUndoToast(id, stamp) {
-            const s = groupStates[id];
-            let box = document.getElementById('toasts');
-            if (!box) {
-                box = document.createElement('div');
-                box.id = 'toasts'; // 放在畫面最上方，不擋住任何完賽鈕
-                box.style.cssText = 'position:fixed; left:8px; right:8px; top:calc(4px + env(safe-area-inset-top, 0px)); z-index:2500; max-width:480px; margin:0 auto;';
-                document.body.append(box);
-            }
-            const t = document.createElement('div');
-            t.style.cssText = 'display:flex; gap:10px; align-items:center; background:#fff; color:#111; border:3px solid #1e8e5a; border-radius:10px; padding:5px 8px; margin-bottom:4px; box-shadow:0 4px 14px rgba(0,0,0,.45);';
-            t.innerHTML = `<button class="btn" style="background:#c62828; color:#fff; padding:8px 16px;">復原</button><b>✅ ${s.unit} 完賽 ${formatSpent(s.spentMs)}</b>`;
-            t.querySelector('button').onclick = () => {
-                t.remove();
-                if (!s.finished || s.finishedAt !== stamp) return; // 紀錄已變更
-                s.finished = false; s.rank = 0; s.finishedAt = 0; s.spentMs = 0; s.endStr = ''; delete s.remaining;
-                closeRoomIfDone(s.group); recomputeRanks(s.group); save(); refreshGrid();
-            };
-            box.append(t);
-            while (box.children.length > 3) box.firstChild.remove();
-            setTimeout(() => t.remove(), 8000);
-        }
-
-        function undoFinish(id) {
-            const s = groupStates[id], r = rooms[s.group];
-            if (!s.finished) return;
-            uiConfirm(`確定撤銷 ${s.unit} 的完賽紀錄？\n該單位將恢復計時（時間以考場時鐘為準）。`, () => {
-                if (!s.finished) return;
-                s.lastRecord = { finishedAt: s.finishedAt, spentMs: s.spentMs, endStr: s.endStr, remaining: s.remaining };
-                s.finished = false; s.rank = 0; s.finishedAt = 0; s.spentMs = 0; s.endStr = ""; delete s.remaining;
-                if (r.done) { r.done = false; r.running = true; r.stopTs = 0; r.lastSec = Math.ceil(roomRemaining(s.group)); }
-                recomputeRanks(s.group);
-                hasExported = false;
-                save();
-                refreshGrid();
-                openHistoryModal();
-            });
-        }
-
-        /* ---------- 時間 / 預警 ---------- */
-        function applyGlobalTime() {
-            const t = getTotalSet();
-            if (t <= 0) return uiAlert("設定時長必須大於 0");
-            document.getElementById('global-h').value = Math.floor(t / 3600);
-            document.getElementById('global-m').value = Math.floor((t % 3600) / 60);
-            document.getElementById('global-s').value = t % 60;
-            save();
-            refreshGrid(); // 尚未啟動的考場會以新時長顯示；已啟動的考場時長不受影響
-        }
-
-        function addWarnPoint() {
-            const t = readHMS('wh', 'wm', 'ws');
-            if (t > 0 && !warnPoints.includes(t)) { warnPoints.push(t); warnPoints.sort((a, b) => b - a); renderWarns(); save(); }
-        }
-        function removeWarn(s) { warnPoints = warnPoints.filter(x => x !== s); renderWarns(); save(); }
-        function renderWarns() {
-            document.getElementById('warn-list').innerHTML = warnPoints.map(s => `<span onclick="removeWarn(${s})" style="cursor:pointer;background:#444;padding:2px 8px;border-radius:4px;border:1px solid var(--warning);font-size:0.8rem;">${formatTime(s)} ✕</span>`).join('');
-        }
-
-        /* ---------- 篩選 / 鎖定 / 彈窗 ---------- */
-        function setFilter(f) {
-            currentFilter = f;
-            document.querySelectorAll('[id^="f-"]').forEach(b => b.style.background = "var(--gray)");
-            document.getElementById('f-' + f).style.background = "var(--warning)";
-            refreshGrid();
-        }
-
-        function toggleUILock() {
-            document.getElementById('main-body').className = document.getElementById('ui-lock').checked ? 'is-locked' : '';
-        }
-
-        function openModal(id) {
-            document.getElementById(id).style.display = 'flex';
-            if (id === 'group-modal') {
-                document.getElementById('modal-unit-grid').innerHTML = Object.keys(groupStates).map(uid => {
-                    const s = groupStates[uid], movable = canMove(s);
-                    const cur = movable ? 'pointer' : 'not-allowed';
-                    return `<div style="padding:6px 5px; border-bottom:1px solid #eee; ${movable ? '' : 'color:#aaa;'}">
-                        <div style="font-weight:bold;">${s.unit}${movable ? '' : ' 🔒'}</div>
-                        <label style="margin-right:14px; cursor:${cur};"><input type="checkbox" class="g-chk" data-id="${uid}" ${s.group === 'A' ? 'checked' : ''} ${movable && !s.absent ? '' : 'disabled'}> A 考場</label>
-                        <label style="cursor:${cur}; ${movable ? 'color:#c0392b;' : ''}"><input type="checkbox" class="g-abs" data-id="${uid}" ${s.absent ? 'checked' : ''} ${movable ? '' : 'disabled'} onchange="onAbsentToggle(this)"> 缺考</label>
-                    </div>`;
-                }).join('');
-            }
-        }
-        function closeModal(id) { document.getElementById(id).style.display = 'none'; }
-
-        function onAbsentToggle(el) {
-            const chk = document.querySelector(`.g-chk[data-id="${el.dataset.id}"]`);
-            if (chk) chk.disabled = el.checked;
-        }
-
-        function saveGroupSettings() {
-            // 先處理缺考（以變更前的狀態判斷可否修改），再處理考場
-            document.querySelectorAll('.g-abs').forEach(c => {
-                const s = groupStates[c.dataset.id];
-                if (canMove(s)) { s.absent = c.checked; if (s.absent) s.board = ""; }
-            });
-            document.querySelectorAll('.g-chk').forEach(c => {
-                const s = groupStates[c.dataset.id];
-                const target = c.checked ? 'A' : 'B';
-                if (s.group === target) return;
-                if (canMove(s) && !rooms[target].running && !rooms[target].done) s.group = target;
-            });
-            save();
-            refreshGrid();
-            closeModal('group-modal');
-        }
-
-        /* ---------- CSV 分配 ---------- */
-        const normName = n => String(n).replace(/[\s\u3000"'\uFEFF]/g, '').replace(/臺/g, '台').replace(/[0-9０-９]/g, '').replace(/區處$/, '');
-
-        function importGroupCSV(input) {
-            const file = input.files[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = function (e) {
-                // 先以 UTF-8 解碼；若失敗（Excel 另存的 Big5 CSV）再改用 Big5
-                let text;
-                try { text = new TextDecoder('utf-8', { fatal: true }).decode(e.target.result); }
-                catch (err) { text = new TextDecoder('big5').decode(e.target.result); }
-
-                const nameToId = {};
-                Object.keys(groupStates).forEach(id => { nameToId[normName(groupStates[id].unit)] = id; });
-
-                let count = 0, skipped = 0;
-                const unmatched = [];
-                text.split(/\r?\n/).forEach((row, idx) => {
-                    if (!row.trim()) return;
-                    const cols = row.match(/("(?:[^"]|"")*"|[^,，\t;]*)([,，\t;]|$)/g).map(c => c.replace(/[,，\t;]$/, '').trim().replace(/^"(.*)"$/, '$1').replace(/""/g, '"'));
-                    if (cols.length < 2) return;
-                    if (/^(單位|單位名稱)$/.test(cols[0])) return; // 標題列
-                    const key = normName(cols[0]);
-                    const raw = String(cols[1]).trim().toUpperCase();
-                    const isAbsent = /缺/.test(raw) || raw === 'X' || raw === 'ABSENT';
-                    const gm = raw.match(/[AB]/);
-                    const id = nameToId[key];
-                    if (!id || (!isAbsent && !gm)) {
-                        if (idx > 0 || (id && !gm && !isAbsent)) unmatched.push(row.trim()); // 第一列視為標題列
-                        return;
-                    }
-                    const s = groupStates[id];
-                    if (!canMove(s)) {
-                        if (isAbsent !== !!s.absent || (!isAbsent && s.group !== gm[0])) skipped++;
-                        return;
-                    }
-                    if (isAbsent) { s.absent = true; s.board = ""; count++; return; }
-                    if (rooms[gm[0]].running || rooms[gm[0]].done) { skipped++; return; }
-                    s.absent = false;
-                    s.group = gm[0];
-                    count++;
-                });
-
-                let msg = `已根據 CSV 更新 ${count} 個單位的分配。`;
-                if (skipped) msg += `\n⚠️ ${skipped} 個單位已完賽或考場已啟動，未變更。`;
-                if (unmatched.length) msg += `\n⚠️ 以下 ${unmatched.length} 列無法對應單位或考場：\n` + unmatched.slice(0, 10).join('\n') + (unmatched.length > 10 ? '\n…' : '');
-                uiAlert(msg);
-                save();
-                refreshGrid();
-                openModal('group-modal'); // 重新整理彈窗內的勾選狀態
-                input.value = '';
-            };
-            reader.readAsArrayBuffer(file);
-        }
-
-        function exportGroupCSV() {
-            let csv = "單位,考場\n";
-            Object.values(groupStates).forEach(s => { csv += `${csvCell(s.unit)},${s.absent ? '缺考' : s.group}\n`; });
-            downloadCSV(csv, `考場分配_${stampStr()}.csv`);
-        }
-
-        /* ---------- 戰報 ---------- */
-        function finishedList() {
-            return Object.keys(groupStates)
-                .filter(id => groupStates[id].finished)
-                .map(id => ({ id, ...groupStates[id] }))
-                .sort((a, b) => a.group === b.group ? a.rank - b.rank : a.group.localeCompare(b.group));
-        }
-
-        function pauseLogs() {
-            const logs = [];
-            ROOMS.forEach(g => (rooms[g].pauses || []).forEach(p => logs.push({ g, ...p })));
-            return logs;
-        }
-
-        function closeRoomIfDone(g) {
-            const r = rooms[g];
-            const all = Object.values(groupStates).filter(x => x.group === g && !x.absent).every(x => x.finished || x.dnf);
-            if (all && r.running) {
-                const now = clock();
-                if (r.paused) {
-                    const ms = now - r.pausedAt, p = (r.pauses || [])[r.pauses.length - 1];
-                    r.startTs += ms; r.paused = false; r.pausedAt = 0;
-                    if (p) { p.end = nowStr(now); p.ms = ms; }
-                }
-                r.running = false; r.done = true; r.stopTs = now;
-            }
-            else if (!all && r.done) { r.done = false; r.running = true; r.stopTs = 0; r.lastSec = Math.ceil(roomRemaining(g)); }
-        }
-        function afterChange(g) {
-            closeRoomIfDone(g); recomputeRanks(g); hasExported = false; save(); refreshGrid(); openHistoryModal();
-        }
-        function setDnf(id, status) {
-            const s = groupStates[id];
-            const reopen = !status && rooms[s.group].done ? `\n⚠️ ${s.group} 考場已結束，取消後會恢復計時（含結束後經過的時間）。` : '';
-            uiConfirm(status ? `確定將 ${s.unit} 標記為「${status}」？` : `確定取消 ${s.unit} 的「${s.dnf}」標記？${reopen}`, () => {
-                if (s.finished) return;
-                s.dnf = status; afterChange(s.group);
-            });
-        }
-        function restoreRecord(id) {
-            const s = groupStates[id], old = s.lastRecord;
-            if (!old || s.finished) return;
-            uiConfirm(`恢復 ${s.unit} 的原完賽紀錄（花費 ${formatSpent(old.spentMs)}）？`, () => {
-                if (s.finished || !s.lastRecord) return;
-                Object.assign(s, old, { finished: true, dnf: '' });
-                delete s.lastRecord; afterChange(s.group);
-            });
-        }
-        function endRoom() {
-            const g = currentFilter;
-            if (g === 'all' || !rooms[g].running) return uiAlert('請先切換到進行中的 A 或 B 考場。');
-            uiConfirm(`結束 ${g} 考場？尚未完賽的單位將全部標記為「未完賽」。`, () => {
-                if (!rooms[g].running) return;
-                Object.values(groupStates).forEach(s => { if (s.group === g && !s.absent && !s.finished && !s.dnf) s.dnf = '未完賽'; });
-                stopEndLoopFor(g); closeRoomIfDone(g); hasExported = false; save(); refreshGrid();
-            });
-        }
-        function cancelRoom() {
-            const g = currentFilter;
-            if (g === 'all' || !(rooms[g].running || rooms[g].done)) return uiAlert('請先切換到已啟動的 A 或 B 考場。');
-            const n = Object.values(groupStates).filter(s => s.group === g && s.finished).length;
-            uiConfirm(`取消 ${g} 考場本次啟動？\n本場 ${n} 筆完賽成績與暫停紀錄會刪除，盤號保留，另一考場不受影響。`, () => {
-                Object.values(groupStates).forEach(s => {
-                    if (s.group !== g) return;
-                    s.finished = false; s.rank = 0; s.finishedAt = 0; s.spentMs = 0; s.endStr = ''; s.dnf = '';
-                    delete s.remaining; delete s.lastRecord;
-                });
-                rooms[g] = newRoom();
-                stopEndLoopFor(g); hasExported = false; save(); refreshGrid();
-            });
-        }
-        function stopEndLoopFor(g) {
-            const other = g === 'A' ? 'B' : 'A', r = rooms[other];
-            if (!((r.running || r.done) && roomRemaining(other) <= 0)) stopEndLoop();
-        }
-        function renderPending() {
-            const list = Object.keys(groupStates).filter(id => {
-                const s = groupStates[id], r = rooms[s.group];
-                return !s.absent && !s.finished && (r.running || r.done);
-            });
-            const btn = (call, label) => `<button class="btn" onclick="${call}" style="background:var(--gray); padding:4px 10px; margin:2px; font-size:0.8rem;">${label}</button>`;
-            document.getElementById('pending-list').innerHTML = list.length ? `<h4 style="margin:20px 0 6px;">未完賽單位</h4>` + list.map(id => {
-                const s = groupStates[id];
-                let ops = s.dnf ? btn(`setDnf('${id}','')`, '取消標記') : ['未完賽', '棄權', '失格'].map(t => btn(`setDnf('${id}','${t}')`, t)).join('');
-                if (s.lastRecord) ops += btn(`restoreRecord('${id}')`, `恢復原紀錄 ${formatSpent(s.lastRecord.spentMs)}`);
-                return `<div style="padding:4px 0; border-bottom:1px solid #ddd;">${s.group} ${s.unit} ${s.dnf ? `<b>（${s.dnf}）</b>` : ''} <span class="admin-only">${ops}</span></div>`;
-            }).join('') : '';
-        }
-
-        function openHistoryModal() {
-            renderPending();
-            document.getElementById('history-body').innerHTML = finishedList().map(r =>
-                `<tr><td>${r.rank}</td><td>${r.group}</td><td>${r.unit}</td><td>${r.board}</td><td>${r.startStr}</td><td>${r.endStr}</td><td>${formatSpent(r.spentMs)}</td><td class="admin-only"><button class="btn" onclick="undoFinish('${r.id}')" style="background:var(--danger); padding:4px 10px; font-size:0.8rem;">撤銷完賽</button></td></tr>`
-            ).join('') || `<tr><td colspan="8" style="color:#999;">尚無完賽紀錄</td></tr>`;
-            const logs = pauseLogs();
-            document.getElementById('pause-log').innerHTML = logs.length
-                ? `<h4 style="margin:20px 0 0;">⏸ 暫停紀錄</h4><table><thead><tr><th>考場</th><th>暫停時間</th><th>繼續時間</th><th>暫停時長</th></tr></thead><tbody>${logs.map(p => `<tr><td>${p.g}</td><td>${p.start}</td><td>${p.end || '暫停中'}</td><td>${p.end ? formatSpent(p.ms) : '-'}</td></tr>`).join('')}</tbody></table>`
-                : '';
-            openModal('history-modal');
-        }
-
-        function exportHistory() {
-            const list = finishedList();
-            const others = Object.values(groupStates).filter(s => s.dnf || s.absent);
-            if (list.length === 0 && others.length === 0) return uiAlert("尚無完賽紀錄");
-            let csv = "名次(考場內),考場,單位,盤號,開始時間,結束時間,花費時間\n";
-            list.forEach(r => { csv += [r.rank, r.group, csvCell(r.unit), r.board, r.startStr, r.endStr, formatSpent(r.spentMs)].join(',') + "\n"; });
-            others.forEach(s => { csv += [s.absent ? '缺考' : s.dnf, s.group, csvCell(s.unit), s.board, '', '', ''].join(',') + "\n"; });
-            const logs = pauseLogs();
-            if (logs.length) {
-                csv += "\n暫停紀錄\n考場,暫停時間,繼續時間,暫停時長\n";
-                logs.forEach(p => { csv += [p.g, p.start, p.end || '暫停中', p.end ? formatSpent(p.ms) : '-'].join(',') + "\n"; });
-            }
-            downloadCSV(csv, `技能競賽戰報_${stampStr()}.csv`);
-            hasExported = true;
-            save();
-        }
-
-        function handleHardReset() {
-            const doReset = () => uiConfirm("確定要重設全場狀態並重新整理？（鈴聲設定會保留）", () => {
-                try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
-                skipUnloadWarning = true;
-                location.reload();
-            });
-            if (Object.values(groupStates).some(s => s.finished) && !hasExported) {
-                uiConfirm("戰報尚未匯出，重設將導致資料永久遺失！確定要重設嗎？", doReset);
-            } else {
-                doReset();
-            }
-        }
-
-        window.addEventListener('beforeunload', e => {
-            if (!skipUnloadWarning && anyRunning()) { e.preventDefault(); e.returnValue = ''; }
-        });
-
-        /* ---------- 非阻塞對話框（取代 alert / confirm，確認期間計時與鈴聲照常運作） ---------- */
-        const dialogQueue = [];
-        let dialogBusy = false;
-
-        function uiConfirm(msg, onOk) { dialogQueue.push({ msg, onOk, isConfirm: true }); if (!dialogBusy) nextDialog(); }
-        function uiAlert(msg) { dialogQueue.push({ msg, onOk: null, isConfirm: false }); if (!dialogBusy) nextDialog(); }
-
-        function nextDialog() {
-            const overlay = document.getElementById('dialog-modal');
-            const d = dialogQueue.shift();
-            if (!d) { dialogBusy = false; overlay.style.display = 'none'; return; }
-            dialogBusy = true;
-            const ok = document.getElementById('dialog-ok'), cancel = document.getElementById('dialog-cancel');
-            document.getElementById('dialog-msg').innerText = d.msg;
-            cancel.style.display = d.isConfirm ? '' : 'none';
-            overlay.style.display = 'flex';
-            const done = (yes) => {
-                ok.onclick = cancel.onclick = null;
-                document.removeEventListener('keydown', onKey, true);
-                if (yes && d.onOk) d.onOk();
-                nextDialog();
-            };
-            const onKey = (e) => {
-                if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); done(true); }
-                else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); }
-            };
-            ok.onclick = () => done(true);
-            cancel.onclick = () => done(false);
-            document.addEventListener('keydown', onKey, true);
-        }
-
-        /* ---------- 音效 ---------- */
-        function loadAudio(input, type) {
-            if (input.files[0]) {
-                const reader = new FileReader();
-                reader.onload = (e) => {
-                    customAudio[type] = e.target.result;
-                    prepareBuffer(type);
-                    let saved = true;
-                    try { localStorage.setItem(AUDIO_KEY, JSON.stringify(customAudio)); } catch (err) { saved = false; }
-                    uiAlert("音效更新成功！" + (saved ? "" : "\n（檔案過大，無法保存於瀏覽器，重新整理後需重新選取）"));
-                };
-                reader.readAsDataURL(input.files[0]);
-            }
-        }
-
-        // 沒有自訂音檔時，使用內建提示音
-        /* 內建音：柔和氣笛旋律（預警：低高跳音；結束：上行號角收和弦） */
-        function chime(ctx, type, at) {
-            const C = 523.25, E = 659.25, G = 783.99, A = 880, C2 = 1046.5, R = ctx.sampleRate;
-            const seq = type === 'end'
-                ? [[[C], .2], [[E], .2], [[G], .2], [[C2], .45], [[A], .2], [[C2], .2], [[G], .45], [[E], .2], [[G], .2], [[C, E, G, C2], 1.2]]
-                : [[[G], .18], [[C2], .3], [[G], .18], [[C2], .45]];
-            const total = seq.reduce((sum, n) => sum + n[1] + .04, 0);
-            const data = new Float32Array(Math.ceil(total * R));
-            let pos = 0, peak = 0;
-            seq.forEach(([freqs, dur]) => {
-                const len = Math.floor(dur * R), attack = .02 * R, release = .08 * R;
-                freqs.forEach(f => {
-                    for (let i = 0; i < len; i++) {
-                        const t = i / R;
-                        let v = 0;
-                        [1, .55, .25, .1].forEach((amp, k) => { v += amp * Math.sin(2 * Math.PI * f * (k + 1) * t); });
-                        v = Math.tanh(v * (1 + .08 * Math.sin(2 * Math.PI * 6 * t)) * .7);
-                        v *= Math.min(1, i / attack, (len - 1 - i) / release);
-                        data[pos + i] += v / Math.pow(freqs.length, .7);
-                    }
-                });
-                pos += len + Math.floor(.04 * R);
-            });
-            data.forEach(v => { peak = Math.max(peak, Math.abs(v)); });
-            const buffer = ctx.createBuffer(1, data.length, R), out = buffer.getChannelData(0);
-            data.forEach((v, i) => { out[i] = v / peak * .98; });
-            const source = ctx.createBufferSource();
-            source.buffer = buffer;
-            source.connect(ctx.destination);
-            source.start(at);
-            return [source];
-        }
-
-        function resetAudio() {
-            customAudio = { warn: '', end: '' };
-            try { localStorage.removeItem(AUDIO_KEY); } catch (e) {}
-            delete audioBuffers.warn; delete audioBuffers.end;
-            document.querySelectorAll('#audio-modal input[type=file]').forEach(i => i.value = '');
-            uiAlert('已恢復使用內建提示音。');
-        }
-
-        function beep(type) {
-            try {
-                audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-                audioCtx.resume();
-                chime(audioCtx, type, audioCtx.currentTime);
-            } catch (e) { console.warn("內建提示音無法播放", e); }
-        }
-
-        /* 結束鈴聲：重複播放直到按「停止鈴聲」 */
-        let endLoop = null;
-        function startEndLoop() {
-            stopEndLoop();
-            const loop = endLoop = { nodes: [], timer: null, audio: null };
-            const useBuiltIn = () => {
-                const once = () => {
-                    try {
-                        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-                        audioCtx.resume();
-                        loop.nodes = chime(audioCtx, 'end', audioCtx.currentTime);
-                    } catch (e) { console.warn('內建提示音無法播放', e); }
-                };
-                once();
-                loop.timer = setInterval(once, 4800);
-            };
-            if (customAudio.end) {
-                loop.audio = new Audio(customAudio.end);
-                loop.audio.loop = true;
-                loop.audio.play().catch(() => { if (endLoop === loop) useBuiltIn(); });
-            } else useBuiltIn();
-            document.getElementById('stop-alarm').style.display = 'block';
-            document.body.style.paddingBottom = '100px';
-        }
-        function stopEndLoop() {
-            if (!endLoop) return;
-            clearInterval(endLoop.timer);
-            if (endLoop.audio) endLoop.audio.pause();
-            endLoop.nodes.forEach(n => { try { n.stop(); n.disconnect(); } catch (e) {} });
-            endLoop = null;
-            document.getElementById('stop-alarm').style.display = 'none';
-            document.body.style.paddingBottom = '';
-        }
-
-        function playSound(type, once) {
-            if (type === 'end' && !once) return startEndLoop();
-            if (!customAudio[type]) return beep(type);
-            const audio = new Audio(customAudio[type]);
-            audio.play().catch(() => { console.warn("音效播放被阻擋"); beep(type); });
-        }
-
-        /* ---------- 背景鈴聲：切到背景時交給音訊時鐘預先排程，不受計時器節流影響 ---------- */
-        let bgAlarms = [];
-        const audioBuffers = {};
-        async function prepareBuffer(type) {
-            delete audioBuffers[type];
-            if (!customAudio[type] || !audioCtx) return;
-            try {
-                const bytes = Uint8Array.from(atob(customAudio[type].split(',')[1]), c => c.charCodeAt(0));
-                audioBuffers[type] = await audioCtx.decodeAudioData(bytes.buffer);
-            } catch (e) { console.warn('鈴聲解碼失敗，背景時改用內建提示音', e); }
-        }
-        function scheduleSound(type, delay) {
-            const at = audioCtx.currentTime + delay, nodes = [];
-            const add = (node, t) => { node.connect(audioCtx.destination); node.start(t); nodes.push(node); };
-            if (audioBuffers[type]) {
-                const src = audioCtx.createBufferSource();
-                src.buffer = audioBuffers[type];
-                add(src, at);
-            } else {
-                nodes.push(...chime(audioCtx, type, at));
-            }
-            bgAlarms.push({ type, at, due: clock() + delay * 1000, nodes });
-        }
-        function scheduleBackgroundAlarms() {
-            if (!audioCtx || audioCtx.state !== 'running' || bgAlarms.length) return;
-            ROOMS.forEach(g => {
-                const r = rooms[g];
-                if (!r.running || r.paused) return;
-                const rem = roomRemaining(g);
-                warnPoints.forEach(w => { if (rem > w) scheduleSound('warn', rem - w); });
-                if (rem > 0) scheduleSound('end', rem);
-            });
-        }
-        function returnFromBackground() {
-            const now = clock();
-            const missed = bgAlarms.filter(a => now >= a.due && audioCtx.currentTime < a.at);
-            bgAlarms.forEach(a => a.nodes.forEach(n => { try { n.stop(); n.disconnect(); } catch (e) {} }));
-            const scheduled = bgAlarms.length > 0;
-            const endDue = bgAlarms.some(a => a.type === 'end' && now >= a.due);
-            bgAlarms = [];
-            if (!scheduled) return; // 未排程時由 mainLoop 補響
-            ROOMS.forEach(g => { if (rooms[g].running) rooms[g].lastSec = Math.ceil(roomRemaining(g)); });
-            if (endDue) { audioCtx.resume(); startEndLoop(); }
-            else if (missed.length) {
-                const type = missed.some(a => a.type === 'end') ? 'end' : 'warn';
-                audioCtx.resume();
-                playSound(type);
-                uiAlert(`⚠️ 畫面在背景期間，${type === 'end' ? '結束' : '預警'}鈴聲未能準時播放。`);
-            }
-        }
-        document.addEventListener('visibilitychange', () => {
-            if (document.hidden) { syncClock(); wasHidden = true; scheduleBackgroundAlarms(); }
-            else { syncClock(); wasHidden = false; returnFromBackground(); }
-        });
-
-        // iOS 在背景中斷音訊後，需由使用者點一下才能恢復
-        ['touchend', 'click'].forEach(ev => document.addEventListener(ev, () => {
-            if (audioCtx && audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
-        }, true));
-
-        /* ---------- 手機相關：設定列收合、音效解鎖、螢幕恆亮 ---------- */
-        function toggleConfig() {
-            const on = document.querySelector('.master-panel').classList.toggle('show-config');
-            document.getElementById('cfg-toggle').innerText = on ? '✖' : '⚙️';
-        }
-
-        // iOS / 部分瀏覽器需要使用者操作後才能播放聲音，在第一次點擊 / 觸控時先解鎖
-        let audioUnlocked = false;
-        function unlockAudio() {
-            try {
-                audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-                if (audioCtx.state === 'suspended') audioCtx.resume();
-                if (!audioUnlocked) {
-                    const src = audioCtx.createBufferSource();
-                    src.buffer = audioCtx.createBuffer(1, 1, 22050);
-                    src.connect(audioCtx.destination);
-                    src.start(0);
-                    audioUnlocked = true;
-                    prepareBuffer('warn'); prepareBuffer('end');
-                }
-            } catch (e) {}
-        }
-        document.addEventListener('touchend', unlockAudio, { passive: true });
-        document.addEventListener('click', unlockAudio);
-
-        // 比賽進行中要求螢幕恆亮（瀏覽器不支援或非安全環境時會自動略過）
-        let wakeLock = null, wakeLockPending = false;
-        async function updateWakeLock() {
-            try {
-                if (!('wakeLock' in navigator) || wakeLockPending) return;
-                if (anyRunning() && !wakeLock && document.visibilityState === 'visible') {
-                    wakeLockPending = true;
-                    wakeLock = await navigator.wakeLock.request('screen');
-                    wakeLock.addEventListener('release', () => { wakeLock = null; });
-                } else if (!anyRunning() && wakeLock) {
-                    await wakeLock.release();
-                    wakeLock = null;
-                }
-            } catch (e) { /* 忽略 */ }
-            wakeLockPending = false;
-        }
-        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') updateWakeLock(); });
-
-        init();
-
-        // 讓考場切換列固定在控制面板正下方
-        const panel = document.querySelector('.master-panel');
-        const setPanelH = () => document.documentElement.style.setProperty('--panel-h', panel.offsetHeight + 'px');
-        setPanelH();
-        if ('ResizeObserver' in window) new ResizeObserver(setPanelH).observe(panel);
-    </script>
-<style>.ico{width:1.15em;height:1.15em;vertical-align:-.22em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;margin-right:.3em}</style>
+body.race{--bg:#0e0f12;--card:#1c1f26;--tx:#f2f2f4;--bt:#f2f2f4;--ac:#d60500;--on:#fff;--hi:#ffd200;--line:#3a3f4b;--tc:#ffd200}
+body.gold{--bg:#0d0c0a;--card:#1b1813;--tx:#f7efd9;--bt:#f7efd9;--ac:#d4af37;--on:#1a1406;--hi:#f6d98b;--line:#8a7333;--tc:#f6d98b}
+body.classic{--bg:#2c3e50;--card:#ffffff;--tx:#222222;--bt:#ffffff;--ac:#1a63c9;--on:#fff;--hi:#fbbc04;--line:#ccccdd;--tc:#ffd54a}
+body.tpc{--bg:#06121f;--card:#0f2a43;--tx:#eef6ff;--bt:#eef6ff;--ac:#0069ab;--on:#fff;--hi:#8fd3ff;--line:#1b5f8e;--tc:#8fd3ff}
+body.navy{--bg:#eef1f5;--card:#ffffff;--tx:#1c2533;--bt:#1c2533;--ac:#14294a;--on:#fff;--hi:#e3bd4a;--line:#b9c2d0;--tc:#14294a}
+body.light{--bg:#f4f6f8;--card:#ffffff;--tx:#111827;--bt:#111827;--ac:#2563eb;--on:#fff;--hi:#fbbf24;--line:#d1d5db;--tc:#111827}
+body.champagne{--bg:#f7f1e3;--card:#fffdf7;--tx:#2a2318;--bt:#2a2318;--ac:#7d5f12;--on:#fff;--hi:#e8c766;--line:#d4af37;--tc:#6b5110}
+body.forest{--bg:#0c1a14;--card:#163025;--tx:#ecf7f0;--bt:#ecf7f0;--ac:#1d7a4f;--on:#fff;--hi:#d7e86a;--line:#2f5c46;--tc:#d7e86a}
+body.cyber{--bg:#070b17;--card:#111a33;--tx:#e6fbff;--bt:#e6fbff;--ac:#22d3ee;--on:#04202a;--hi:#67e8f9;--line:#24406b;--tc:#67e8f9}
+body.contrast{--bg:#000000;--card:#000000;--tx:#ffffff;--bt:#ffffff;--ac:#ffe600;--on:#000;--hi:#ffe600;--line:#ffffff;--tc:#ffe600}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--bt);font-family:system-ui,sans-serif;padding:env(safe-area-inset-top) 8px 110px}
+header{position:sticky;top:env(safe-area-inset-top);background:var(--bg);z-index:2;padding:6px 0}
+h1{font-size:1.15rem;margin:4px 0;text-align:center;color:var(--tc)}
+#clock{background:#000;color:#fff;border:2px solid var(--ac);border-radius:10px;text-align:center;font:bold 3rem ui-monospace,monospace}
+#clock.over{color:#ff453a}#clock small{display:block;font:bold .8rem system-ui;color:#ffd200}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+button{border:0;border-radius:8px;padding:10px 14px;font-weight:bold;font-size:1rem;background:#4a505c;color:#fff}
+button.main{background:var(--ac);color:var(--on)}button.on{background:var(--hi);color:#111}button:disabled{opacity:.4}
+#list{display:grid;gap:6px}
+.card{color:var(--tx);display:grid;grid-template-columns:1fr auto;gap:4px 8px;align-items:center;background:var(--card);border:1px solid var(--line);border-left:7px solid var(--ac);border-radius:10px;padding:8px}
+.card.done{border-left-color:#00a862}.card input{width:64px;font-size:1rem;padding:4px;text-align:center}
+.card .act{grid-row:span 2;text-align:right}.card .act button{min-width:96px;min-height:56px}
+.time{font:bold 1.3rem ui-monospace,monospace}
+body.sz-big #list{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}body.sz-big .card{grid-template-columns:1fr;text-align:center}body.sz-big .act{grid-row:auto;text-align:center}body.sz-big .act button{width:100%}
+dialog{width:96%;max-width:640px;background:var(--card);color:var(--tx);border:2px solid var(--ac);border-radius:12px}
+textarea,select{width:100%;font-size:1rem}table{display:block;overflow-x:auto;white-space:nowrap;border-collapse:collapse}td,th{border:1px solid var(--line);padding:5px 8px}
+#stop{display:none;position:fixed;left:12px;right:12px;bottom:12px;height:70px;font-size:1.4rem;background:#c62828;z-index:5}
+#toasts{position:fixed;top:4px;left:8px;right:8px;z-index:6}#toasts div{background:#fff;color:#111;border:3px solid #00a862;border-radius:8px;padding:4px;margin-bottom:4px}
+@media(min-width:900px){body{max-width:1280px;margin:0 auto}#tabs,#ctrl{justify-content:center}body.sz-row #list{grid-template-columns:repeat(auto-fill,minmax(380px,1fr))}}
+.lock .adm{display:none}.rm{border:1px solid var(--line);border-radius:8px;padding:6px;margin:6px 0}.rm input.n{width:58px;font-size:1rem}fieldset{border:0;padding:0;margin:0;min-width:0}body.race h1::after{content:'';display:block;height:10px;margin-top:6px;background:repeating-conic-gradient(#fff 0 25%,#111 0 50%) 0 0/10px 10px}
+</style></head><body>
+<header><h1 id="title"></h1><div id="clock"></div><div class="row" id="tabs"></div><div class="row" id="ctrl"></div></header>
+<div id="list"></div><div id="toasts"></div><button id="stop">停止鈴聲</button>
+<dialog id="dlg"></dialog>
 <script>
-/* 以同一風格的線條圖示取代表情符號（含程式執行中更新的文字） */
-(function () {
-    const ICONS = {"🏆": "<path d=\"M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 5M17 6h3a3 3 0 0 1-3 5M12 14v4M8 21h8M9 18h6\"/>", "⏱": "<circle cx=\"12\" cy=\"14\" r=\"7\"/><path d=\"M12 14V10M10 3h4M12 3v4M18 8l2-2\"/>", "⚙": "<path d=\"M4 7h9M19 7h1M4 17h1M11 17h9\"/><circle cx=\"16\" cy=\"7\" r=\"3\"/><circle cx=\"8\" cy=\"17\" r=\"3\"/>", "📢": "<path d=\"M11 5L6 9H3v6h3l5 4zM15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12\"/>", "🔔": "<path d=\"M6 9a6 6 0 0 1 12 0c0 6 2 7 2 8H4c0-1 2-2 2-8M10 20a2 2 0 0 0 4 0\"/>", "🔕": "<path d=\"M6 9a6 6 0 0 1 12 0c0 6 2 7 2 8H4c0-1 2-2 2-8M10 20a2 2 0 0 0 4 0M3 3l18 18\"/>", "🔒": "<rect x=\"5\" y=\"11\" width=\"14\" height=\"10\" rx=\"2\"/><path d=\"M8 11V8a4 4 0 0 1 8 0v3\"/>", "🚀": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M10 8l6 4-6 4z\"/>", "▶": "<path d=\"M7 5l12 7-12 7z\"/>", "⏸": "<path d=\"M9 5v14M15 5v14\"/>", "⏳": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/>", "📊": "<path d=\"M4 20h16M7 20v-7M12 20V5M17 20v-11\"/>", "🛑": "<path d=\"M4 12a8 8 0 1 0 3-6M4 4v5h5\"/>", "🔁": "<path d=\"M17 3l4 4-4 4M3 11V9a2 2 0 0 1 2-2h16M7 21l-4-4 4-4M21 13v2a2 2 0 0 1-2 2H3\"/>", "📥": "<path d=\"M12 3v12M7 10l5 5 5-5M4 20h16\"/>", "📤": "<path d=\"M12 15V3M7 8l5-5 5 5M4 20h16\"/>", "🏁": "<path d=\"M5 21V4M5 4c5-3 9 3 14 0v10c-5 3-9-3-14 0\"/>", "✅": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 12l3 3 5-6\"/>", "✕": "<path d=\"M6 6l12 12M18 6L6 18\"/>", "✖": "<path d=\"M6 6l12 12M18 6L6 18\"/>", "⚠": "<path d=\"M12 4L2 20h20zM12 10v4M12 17v.5\"/>"};
-    const re = new RegExp('(' + Object.keys(ICONS).join('|') + ')\uFE0F?', 'gu');
-    function swap(node) {
-        const p = node.parentNode, text = node.nodeValue;
-        if (!p || /^(SCRIPT|STYLE|TEXTAREA|TITLE|OPTION)$/.test(p.nodeName) || !text.match(re)) return;
-        const box = document.createDocumentFragment();
-        text.split(re).forEach((part, i) => {
-            if (!(i % 2)) { box.append(part); return; }
-            const t = document.createElement('template');
-            t.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[part] + '</svg>';
-            box.append(t.content);
-        });
-        p.replaceChild(box, node);
-    }
-    function scan(root) {
-        if (root.nodeType === 3) return swap(root);
-        const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), list = [];
-        while (w.nextNode()) list.push(w.currentNode);
-        list.forEach(swap);
-    }
-    scan(document.body);
-    new MutationObserver(ms => ms.forEach(m => {
-        if (m.type === 'characterData') swap(m.target); else m.addedNodes.forEach(scan);
-    })).observe(document.body, { childList: true, subtree: true, characterData: true });
-})();
-</script>
-</body>
-</html>
+const KEY='contest_v18', $=id=>document.getElementById(id);
+const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let D;
+try{D=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!D){D={title:'116年度二次變電自動化類技能競賽',mode:'team',theme:'race',size:'row',showTime:true,offset:0,rooms:[],people:[]};
+ D.rooms=['A考場','B考場'].map(n=>({name:n,secs:900,warns:[180],tone:'旋律',st:null}));
+ D.people=["基隆區處", "北市區處", "桃園區處", "新竹區處", "台中區處", "彰化區處", "嘉義區處", "台南區處", "高雄區處", "屏東區處", "台東區處", "花蓮區處", "宜蘭區處", "澎湖區處", "北北區處", "北西區處", "北南區處", "苗栗區處", "雲林區處", "鳳山區處", "新營區處", "南投區處", "金門區處", "馬祖區處"].map(u=>({unit:u,name:'',room:'A考場',board:'',status:''}));}
+let cur=D.rooms[0].name;
+function save(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){alert('儲存失敗，空間不足')}}
+/* 防系統時間跳動 */
+let lw=Date.now(),lp=performance.now(),hid=false;
+function now(){const w=Date.now(),p=performance.now(),j=(w-lw)-(p-lp);lw=w;lp=p;if(Math.abs(j)>1500&&(j<0||!hid)){D.offset+=j;save()}return w-D.offset}
+document.addEventListener('visibilitychange',()=>{now();hid=document.hidden;background(hid);if(!hid)lock()});
+let wl;function lock(){navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>wl=l).catch(()=>{})}
+/* 鈴聲 */
+let ac,loop,player;
+/* 每組：h=泛音強度，warn/end=[頻率(陣列為和弦), 秒數, 之後停頓] */
+const rep=(n,x)=>Array(n).fill(x).flat(1);
+const TONES={
+ 旋律:{h:[1,.5,.3],warn:[[784,.18],[1047,.3],[784,.18],[1047,.45]],end:[[523,.2],[659,.2],[784,.2],[1047,.45],[880,.2],[1047,.2],[784,.45],[659,.2],[784,.2],[[523,659,784,1047],1.2]]},
+ 蜂鳴:{h:[1,.7,.6],warn:[[660,.28],[660,.28]],end:[[660,.28],[660,.28],[660,.9]]},
+ 鐘聲:{h:[1,.5,.3],decay:1,warn:[[659,.7],[523,.7]],end:[[659,.7],[523,.7],[587,.7],[392,.9]]},
+ 學校鐘聲:{h:[1,.6,.3],decay:1,warn:[[659,.6],[523,.6],[587,.6],[392,.9]],end:[[659,.6],[523,.6],[587,.6],[392,.9,.3],[392,.6],[587,.6],[659,.6],[523,.9]]},
+ 氣笛:{h:[1,.7,.4],warn:[[[523,659],.35,.2],[[523,659],.35]],end:[[[440,554,659],2.2]]},
+ 號角:{h:[1,.8,.5,.3],warn:[[523,.15],[784,.45]],end:[[392,.15],[523,.15],[659,.15],[784,.4],[659,.15],[784,.9]]},
+ 急促嗶聲:{h:[1,.3],warn:rep(3,[[1760,.1,.08]]),end:rep(3,[...rep(4,[[1760,.1,.06]]),[1760,.1,.35]])},
+ 雙音警示:{h:[1,.5,.3],warn:[[880,.3],[660,.3]],end:rep(4,[[880,.3],[660,.3]])},
+ 上行階梯:{h:[1,.4],warn:[[523,.15],[659,.15],[784,.3]],end:rep(2,[[523,.13],[587,.13],[659,.13],[698,.13],[784,.13],[880,.13],[988,.13],[1047,.5,.2]])},
+ 三連叮:{h:[1,.3,.2],decay:1,warn:[[1319,.5]],end:rep(3,[[1319,.25],[1319,.25],[1319,.6,.3]])}};
+function audio(){ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();return ac}
+function custom(r,k){try{return localStorage.getItem(KEY+'_'+k+'_'+r.name)}catch(e){return null}}
+const tone=r=>TONES[r.tone]||TONES['旋律'];
+const toneLength=(r,k)=>tone(r)[k].reduce((n,[,d,g=.04])=>n+d+g,0);
+function synth(r,k,delay=0){const c=audio(),T=tone(r),nodes=[],sum=T.h.reduce((a,b)=>a+b,0);let t=c.currentTime+delay;
+ T[k].forEach(([hz,d,gap=.04])=>{const fs=[].concat(hz);fs.forEach(f=>T.h.forEach((amp,m)=>{const o=c.createOscillator(),g=c.createGain(),v=.95*amp/sum/fs.length;o.frequency.value=f*(m+1);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.01);g.gain.linearRampToValueAtTime(v*(T.decay?.15:.8),t+d*.85);g.gain.linearRampToValueAtTime(0,t+d);
+  o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+d);nodes.push(o)}));t+=d+gap});return nodes}
+/* 切到背景時預先排程鈴聲（自訂音檔除外） */
+let bg=[];
+function background(on){if(on){if(!ac||ac.state!=='running')return;D.rooms.forEach(r=>{if(!r.st||r.st.end||r.st.pausedAt)return;const rem=r.secs-elapsed(r);[...r.warns,0].forEach(w=>{const k=w?'warn':'end';if(rem>w&&!custom(r,k))bg.push({r,w,at:ac.currentTime+rem-w,nodes:synth(r,k,rem-w)})})})}
+ else{bg.forEach(x=>{if(ac.currentTime>=x.at&&x.r.st){x.r.st.fired.push(x.w);if(!x.w)ring(x.r,'end')}x.nodes.forEach(n=>{try{n.stop()}catch(e){}})});bg=[];save()}}
+function stop(){clearInterval(loop);player&&player.pause();player=null;$('stop').style.display='none'}
+function ring(r,k){const src=custom(r,k);if(k==='end'){stop();$('stop').style.display='block'}
+ if(src){const a=new Audio(src);a.loop=k==='end';if(k==='end')player=a;a.play().catch(()=>synth(r,k))}
+ else{synth(r,k);if(k==='end')loop=setInterval(()=>synth(r,k),(toneLength(r,k)+1)*1000)}}
+$('stop').onclick=stop;
+/* 計時 */
+const room=n=>D.rooms.find(r=>r.name===n);
+const elapsed=r=>r.st?((r.st.end||r.st.pausedAt||now())-r.st.start-r.st.paused)/1000:0;
+function fmt(s,t){const n=Math.abs(s),p=v=>String(Math.floor(v)).padStart(2,'0');return(s<0?'+':'')+p(n/3600)+':'+p(n/60%60)+':'+p(n%60)+(t?'.'+Math.floor(n*10%10):'')}
+const label=p=>p.unit+(p.name?' '+p.name:'');
+const members=r=>D.people.filter(p=>p.room===r.name);
+function check(r){const open=members(r).some(p=>!p.status);if(!r.st)return;
+ if(!open&&!r.st.end){resume(r);r.st.end=now()}else if(open&&r.st.end)r.st.end=0}
+function resume(r){if(r.st.pausedAt){(r.st.pauses=r.st.pauses||[]).push([r.st.pausedAt,now()]);r.st.paused+=now()-r.st.pausedAt;r.st.pausedAt=0}}
+function changed(r){check(r);save();draw()}
+function start(){const r=room(cur),m=members(r).filter(p=>p.status!=='缺考'),b=m.map(p=>p.board);
+ if(!m.length)return alert('本考場沒有參賽者');if(b.some(x=>!x)||new Set(b).size<b.length)return alert('盤號未填或同考場重複');
+ if(confirm('啟動 '+r.name+'？')){audio();lock();r.st={start:now(),paused:0,pausedAt:0,end:0,fired:[]};changed(r)}}
+function pause(){const r=room(cur);r.st.pausedAt?resume(r):r.st.pausedAt=now();changed(r)}
+function finish(i){const p=D.people[i],r=room(p.room);if(!r.st||r.st.end||r.st.pausedAt||p.status)return;
+ p.status='done';p.spent=elapsed(r);changed(r);
+ const t=document.createElement('div');t.innerHTML='<button>復原</button> '+esc(label(p))+' '+fmt(p.spent,1);
+ t.firstChild.onclick=()=>{t.remove();if(p.status==='done'){p.status='';changed(r)}};$('toasts').append(t);setTimeout(()=>t.remove(),8000)}
+function mark(i,v){const p=D.people[i];if(!confirm(label(p)+'：'+(v||'取消標記／撤銷')+'？'))return;
+ if(p.status==='done')p.last=p.spent;if(v==='restore'){p.status='done';p.spent=p.last}else p.status=v;changed(room(p.room));results()}
+function endRoom(){const r=room(cur);if(!confirm('結束本場？剩餘者標為未完賽'))return;members(r).forEach(p=>{if(!p.status)p.status='未完賽'});changed(r)}
+function cancel(){const r=room(cur);if(!confirm('取消 '+r.name+' 啟動？本場成績會刪除'))return;r.st=null;members(r).forEach(p=>{if(p.status!=='缺考')p.status='';delete p.last;delete p.score;delete p.ded;delete p.note});stop();changed(r)}
+/* 畫面 */
+function draw(){document.body.className=D.theme+' sz-'+D.size+(D.locked?' lock':'');const all=cur==='*',shown=D.people.filter(p=>(all||p.room===cur)&&p.status!=='缺考');$('title').textContent=D.title+(D.mode==='solo'?'（個人組）':'（團體組）');
+ $('tabs').innerHTML=`<button class="${all?'on':''}" onclick="cur='*';draw()">全部</button>`+D.rooms.map((r,i)=>`<button class="${r.name===cur?'on':''}" onclick="cur=D.rooms[${i}].name;draw()">${esc(r.name)}</button>`).join('')+`<b>已完賽 ${shown.filter(p=>p.status==='done').length}/${shown.length}</b><label><input type="checkbox" ${D.locked?'checked':''} onchange="D.locked=this.checked;save();draw()"> 鎖定介面</label>`;
+ const r=room(cur)||{},live=r.st&&!r.st.end;
+ $('ctrl').innerHTML=`<button class="main" onclick="start()" ${r.st||all?'disabled':''}>啟動</button><button class="adm" onclick="pause()" ${live?'':'disabled'} style="${r.st&&r.st.pausedAt?'background:#00a862':''}">${r.st&&r.st.pausedAt?'繼續':'暫停'}</button><button class="adm" onclick="endRoom()" ${live?'':'disabled'}>結束本場</button><button class="adm" onclick="cancel()" ${r.st?'':'disabled'}>取消啟動</button><button onclick="results()">戰報</button><button class="adm" onclick="settings()">設定</button>`;
+ $('list').innerHTML=D.people.map((p,i)=>!all&&p.room!==cur?'':`<div class="card ${p.status?'done':''}"><b>${esc(label(p))}${all?' <small>'+esc(p.room)+'</small>':''}</b><div class="act">${p.status?`<div class="time">${p.status==='done'?fmt(p.spent,1)+(over(p)?'<br><small>超時</small>':''):p.status}</div>`:`<button class="main" onclick="finish(${i})" ${(x=>x&&x.st&&!x.st.end&&!x.st.pausedAt)(room(p.room))?'':'disabled'}>完賽</button>`}</div><div>盤號 <input value="${esc(p.board)}" inputmode="numeric" ${room(p.room).st||D.locked?'disabled':''} onchange="D.people[${i}].board=this.value.trim();save()"> ${room(p.room).st?'':`<button class="adm" onclick="D.people[${i}].status=D.people[${i}].status?'':'缺考';changed(room(D.people[${i}].room))">${p.status?'取消缺考':'缺考'}</button>`} ${D.showTime&&!p.status?'<span class="time live"></span>':''}</div></div>`).join('');tick()}
+function tick(){const r=room(cur)||D.rooms.find(x=>x.st&&!x.st.end)||D.rooms[0],rem=r.secs-elapsed(r);
+ $('clock').className=rem<0?'over':'';$('clock').innerHTML=fmt(rem<0?Math.floor(rem):Math.ceil(rem))+'<small>'+esc(r.name)+' '+(!r.st?'待命':r.st.end?'結束':r.st.pausedAt?'暫停':'進行中')+'</small>';
+ document.querySelectorAll('.live').forEach(e=>e.textContent=fmt(Math.ceil(rem)));
+ D.rooms.forEach(x=>{if(!x.st||x.st.end||x.st.pausedAt||(hid&&bg.length&&ac.state==='running'))return;const m=x.secs-elapsed(x);[...x.warns,0].forEach(w=>{if(m<=w&&!x.st.fired.includes(w)){x.st.fired.push(w);save();ring(x,w?'warn':'end')}})})}
+/* 戰報 */
+const RANKABLE=p=>p.status==='done'||p.status==='未完賽';
+const scored=p=>p.score!=null&&p.score!=='';
+const total=p=>Math.round((Number(p.score)-Number(p.ded||0))*1000)/1000;
+const over=p=>{const r=room(p.room);return p.status==='done'&&r&&p.spent>r.secs?p.spent-r.secs:0};
+const used=p=>p.status==='done'?Math.floor(p.spent*10)/10:Infinity;
+const better=(a,b)=>total(b)-total(a)||(used(a)===used(b)?0:used(a)-used(b));
+const clockStr=t=>new Date(t+D.offset).toLocaleTimeString('zh-TW',{hour12:false});
+const pauseRows=()=>D.rooms.flatMap(r=>r.st?(r.st.pauses||[]).map(([a,b])=>[r.name,clockStr(a),clockStr(b),fmt((b-a)/1000,1)]):[]);
+function rows(){const all=D.people.filter(p=>p.status),ok=all.filter(p=>RANKABLE(p)&&scored(p)).sort(better),pending=all.some(p=>RANKABLE(p)&&!scored(p))||D.people.some(p=>!p.status);
+ const rank=(list,p)=>list.findIndex(q=>better(q,p)===0)+1;
+ return ok.concat(all.filter(p=>!ok.includes(p))).map(p=>{const s=ok.includes(p);return[s?(pending?'暫定':'')+rank(ok,p):RANKABLE(p)?'待評':'不排名',s?rank(ok.filter(q=>q.room===p.room),p):'',p.room,p.unit,p.name,p.status==='done'?'完賽':p.status,p.board,p.status==='done'?fmt(p.spent,1):'',over(p)?fmt(over(p),1):'',p.score??'',p.ded??'',s?total(p):'',p.note||'']})}
+const HEAD=['總名次','場內名次','考場','區處','姓名','狀態','盤號','花費時間','超時','操作分數','扣分','最終分數','備註'];
+function setScore(i,k,v){const p=D.people[i];if(k!=='note'){v=v.trim();if(v!==''&&!(Number(v)>=0)){alert('請輸入 0 以上的數字');return results()}}p[k]=v;save()}
+function results(){const d=$('dlg');const inp=(i,k,ph,w)=>`<input placeholder="${ph}" ${k==='note'?'':'inputmode="decimal"'} style="width:${w}px;font-size:1rem" value="${esc(D.people[i][k]??'')}" onchange="setScore(${i},'${k}',this.value)">`;
+ d.innerHTML='<h3>戰報</h3><p>依最終分數排名，同分以花費時間短者在前。總名次僅在各考場題目與時間相同時適用。</p><table><tr>'+HEAD.map(h=>'<th>'+h+'</th>').join('')+'</tr>'+rows().map(r=>'<tr>'+r.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</table>'+pauseRows().map(x=>'<div>暫停 '+esc(x.join('　'))+'</div>').join('')+'<h4>賽後評分</h4>'+D.people.map((p,i)=>!RANKABLE(p)?'':`<div class="row">${esc(label(p))}${over(p)?'（超時 '+fmt(over(p),1)+'）':''} ${inp(i,'score','操作分數',90)}${inp(i,'ded','扣分',70)}${inp(i,'note','備註',140)}</div>`).join('')+
+ '<div class="row"><button class="main" onclick="results()">重新排名</button><button onclick="template()">匯出評分表</button></div>匯入評分 CSV<input type="file" accept=".csv" onchange="importScores(this)">'+
+ '<h4>成績修正</h4>'+D.people.map((p,i)=>!room(p.room).st?'':`<div class="row">${esc(label(p))} ${p.status?`<button onclick="mark(${i},'')">撤銷</button>`:['未完賽','棄權','失格'].map(v=>`<button onclick="mark(${i},'${v}')">${v}</button>`).join('')+(p.last!=null?`<button onclick="mark(${i},'restore')">恢復 ${fmt(p.last,1)}</button>`:'')}</div>`).join('')+'<div class="row"><button class="main" onclick="csv()">匯出戰報 CSV</button><button onclick="dlg.close()">關閉</button></div>';d.open||d.showModal()}
+function download(name,data){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+data.map(r=>r.map(c=>{c=String(c);if(/^[=+\-@]/.test(c))c="'"+c;return'"'+c.replace(/"/g,'""')+'"'}).join(',')).join('\n')],{type:'text/csv'}));a.download=name;a.click()}
+function csv(){const p=pauseRows();download('戰報.csv',[HEAD,...rows(),...(p.length?[[],['暫停紀錄'],['考場','暫停','恢復','時長'],...p]:[])])}
+function template(){download('評分表.csv',[['區處','姓名','操作分數','扣分','備註'],...D.people.filter(RANKABLE).map(p=>[p.unit,p.name,p.score??'',p.ded??'',p.note||''])])}
+function parseCSV(t){return t.replace(/^\ufeff/,'').split(/\r?\n/).filter(l=>l.trim()).map(l=>(l.match(/("(?:[^"]|"")*"|[^,]*)(,|$)/g)||[]).map(c=>c.replace(/,$/,'').trim().replace(/^"(.*)"$/,'$1').replace(/""/g,'"')))}
+function importScores(el){el.files[0].text().then(t=>{let n=0;const bad=[],num=v=>v===''||Number(v)>=0;
+ parseCSV(t).forEach(([u,nm='',sc='',de='',note=''])=>{if(u==='區處')return;const p=D.people.find(q=>q.unit===u&&q.name===nm&&RANKABLE(q));if(!p||!num(sc)||!num(de))return bad.push(u+' '+nm);p.score=sc;p.ded=de;p.note=note;n++});
+ save();results();alert('已匯入 '+n+' 筆'+(bad.length?'\n未匯入（名稱或分數不符，請存成 UTF-8）：\n'+bad.slice(0,10).join('\n'):''))})}
+/* 設定 */
+const sel=(id,v,o)=>`<select id="${id}">${o.map(([k,t])=>`<option value="${k}" ${k===v?'selected':''}>${t}</option>`).join('')}</select>`;
+const ms=s=>s%60?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):String(s/60);
+const sec=t=>{const a=String(t).trim().split(':').map(Number);return Math.round(a.length>1?a[0]*60+a[1]:a[0]*60)};
+const hms=v=>[['時',Math.floor(v/3600)],['分',Math.floor(v/60)%60],['秒',v%60]].map(([u,n])=>`<input class="n" type="number" min="0" value="${n}">${u}`).join(' ');
+const warnRow=v=>`<div class="w">預警 ${hms(v)} <button onclick="this.parentNode.remove()">✕</button></div>`;
+const roomRow=r=>`<div class="rm">名稱 <input class="nm" value="${esc(r.name)}"> 鈴聲 <select class="tn" style="width:auto">${Object.keys(TONES).map(t=>`<option ${t===r.tone?'selected':''}>${t}</option>`).join('')}</select> <button onclick="preview(this,'warn')">試聽預警</button> <button onclick="preview(this,'end')">試聽結束</button><div class="du">時長 ${hms(r.secs)}</div><div class="ws">${r.warns.map(warnRow).join('')}</div><button onclick="this.previousElementSibling.insertAdjacentHTML('beforeend',warnRow(60))">＋預警</button> <button onclick="this.parentNode.remove()">刪除考場</button></div>`;
+const readSec=el=>{const[h,m,x]=[...el.querySelectorAll('.n')].map(i=>Number(i.value)||0);return h*3600+m*60+x};
+function preview(btn,k){stop();synth({tone:btn.parentNode.querySelector('.tn').value},k)}
+function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:KEY,D})],{type:'application/json'}));
+ a.download='競賽備份_'+new Date().toLocaleString('sv').replace(/[: ]/g,'-')+'.json';a.click()}
+function restore(el){const f=el.files[0];if(!f)return;f.text().then(t=>{let x;try{x=JSON.parse(t)}catch(e){}
+ const X=x&&x.app===KEY&&x.D;if(!X||!Array.isArray(X.rooms)||!X.rooms.length||!Array.isArray(X.people)||!X.rooms.every(r=>r.name&&r.secs>0&&Array.isArray(r.warns)))return alert('這不是有效的備份檔');
+ if(!confirm('用備份覆蓋目前全部資料（'+X.people.length+' 筆名單）？'))return;stop();D=X;cur=D.rooms[0].name;save();dlg.close();draw();alert('已還原')});el.value=''}
+function resetAll(){if(!confirm('重設全部？\n所有考場的計時、成績、評分、盤號與缺考標記都會清除；競賽名稱、名單、考場設定與鈴聲保留。\n請先匯出備份。'))return;
+ if(!confirm('再次確認：清除後無法復原，確定重設？'))return;stop();D.rooms.forEach(r=>r.st=null);
+ D.people=D.people.map(({unit,name,room})=>({unit,name,room,board:'',status:''}));save();$('toasts').innerHTML='';dlg.close();draw()}
+function settings(){const d=$('dlg'),busy=D.rooms.some(r=>r.st);
+ d.innerHTML=`<h3>設定</h3>競賽名稱<textarea id="sT" rows="2">${esc(D.title)}</textarea>組別${sel('sM',D.mode,[['team','團體組'],['solo','個人組']])}主題${sel('sH',D.theme,[['race','賽車風'],['gold','黑金'],['classic','原色'],['tpc','台電藍'],['navy','藏青典禮'],['light','明亮簡潔'],['champagne','香檳金'],['forest','森林綠'],['cyber','科技青'],['contrast','戶外高對比']])}卡片${sel('sZ',D.size,[['row','一列一筆'],['big','大卡片']])}<label><input type="checkbox" id="sS" ${D.showTime?'checked':''}> 卡片顯示倒數</label>
+ <h4>考場</h4><fieldset ${busy?'disabled':''}><div id="sR">${D.rooms.map(roomRow).join('')}</div><button onclick="sR.insertAdjacentHTML('beforeend',roomRow({name:'',secs:900,warns:[180],tone:'旋律'}))">＋新增考場</button></fieldset>
+ <p>名單：每行「區處,姓名,考場,盤號」，團體組姓名留空</p><textarea id="sP" rows="10" ${busy?'disabled':''}>${esc(D.people.map(p=>[p.unit,p.name,p.room,p.board].join(',')).join('\n'))}</textarea>
+ 匯入名單 CSV（UTF-8）<input type="file" accept=".csv,.txt" ${busy?'disabled':''} onchange="this.files[0].text().then(t=>sP.value=t.replace(/^\\ufeff/,'').trim())">
+ <p>各考場自訂鈴聲（選填，建議小於1MB）</p>${D.rooms.map((r,i)=>['warn','end'].map(k=>`<div>${esc(r.name)} ${k==='warn'?'預警':'結束'} <input type="file" accept="audio/*" onchange="upload(this,${i},'${k}')"><button onclick="ring(D.rooms[${i}],'${k}')">測試</button><button onclick="localStorage.removeItem(KEY+'_${k}_'+D.rooms[${i}].name)">用內建</button></div>`).join('')).join('')}
+ ${busy?'<p>已有考場啟動，名單與考場暫時鎖定</p>':''}<h4>資料備份</h4><p>備份含名單、成績與設定，不含自訂音檔</p><div class="row"><button onclick="backup()">匯出備份</button><button style="background:#c62828" onclick="resetAll()">重設全部</button></div>還原備份 <input type="file" accept=".json" onchange="restore(this)"><div class="row"><button class="main" onclick="apply()">套用</button><button onclick="stop();dlg.close()">取消</button></div>`;d.showModal()}
+function upload(el,i,k){const f=el.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{localStorage.setItem(KEY+'_'+k+'_'+D.rooms[i].name,rd.result);alert('已儲存')}catch(e){alert('檔案太大，無法儲存')}};rd.readAsDataURL(f)}
+function apply(){const lines=id=>$(id).value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>l.split(/[,，\t]/).map(c=>c.trim().replace(/^"|"$/g,'')));
+ if(!D.rooms.some(r=>r.st)){const R=[...document.querySelectorAll('.rm')].map(e=>({name:e.querySelector('.nm').value.trim(),secs:readSec(e.querySelector('.du')),warns:[...new Set([...e.querySelectorAll('.w')].map(readSec))].filter(x=>x>0),tone:e.querySelector('.tn').value,st:null}));
+  if(!R.length||R.some(r=>!r.name||!(r.secs>0)||r.warns.some(w=>w>=r.secs))||new Set(R.map(r=>r.name)).size<R.length)return alert('請檢查考場：名稱不可空白或重複，時長須大於 0，預警須小於時長');
+  const P=lines('sP').filter(c=>c[0]!=='區處').map(([unit,name='',rm='',board=''])=>({unit,name,room:rm,board,status:(D.people.find(p=>p.unit===unit&&p.name===name&&p.status==='缺考')||{}).status||''}));
+  const bad=P.find(p=>!R.some(r=>r.name===p.room));if(bad)return alert('考場名稱不符：'+label(bad)+' '+bad.room);
+  if(new Set(P.map(label)).size<P.length)return alert('名單有重複，請加編號區分');D.rooms=R;D.people=P;if(!R.some(r=>r.name===cur))cur=R[0].name}
+ D.title=$('sT').value.trim();D.mode=$('sM').value;D.theme=$('sH').value;D.size=$('sZ').value;D.showTime=$('sS').checked;save();dlg.close();draw()}
+addEventListener('beforeunload',e=>{if(D.rooms.some(r=>r.st&&!r.st.end)){e.preventDefault();e.returnValue=''}});
+draw();setInterval(tick,200);
+</script></body></html>
